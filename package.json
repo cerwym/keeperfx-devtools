@@ -19,7 +19,8 @@
     "Other"
   ],
   "activationEvents": [
-    "onCustomEditor:keeperfx.rawImageViewer"
+    "onCustomEditor:keeperfx.rawImageViewer",
+    "onCustomEditor:keeperfx.uiEditor"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -30,6 +31,16 @@
         "selector": [
           {
             "filenamePattern": "*.raw"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "keeperfx.uiEditor",
+        "displayName": "KeeperFX UI Editor",
+        "selector": [
+          {
+            "filenamePattern": "**/data/menus/*.json"
           }
         ],
         "priority": "default"
@@ -54,6 +65,8 @@
     "@types/vscode": "^1.108.1",
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
+    "@types/react": "^18.2.0",
+    "@types/react-dom": "^18.2.0",
     "typescript-eslint": "^8.52.0",
     "eslint": "^9.39.2",
     "esbuild": "^0.27.2",
@@ -61,5 +74,9 @@
     "typescript": "^5.9.3",
     "@vscode/test-cli": "^0.0.12",
     "@vscode/test-electron": "^2.5.2"
+  },
+  "dependencies": {
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0"
   }
 }

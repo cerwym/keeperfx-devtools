@@ -1,0 +1,380 @@
+/* UI Editor Styles */
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+body {
+    font-family: var(--vscode-font-family);
+    color: var(--vscode-foreground);
+    background-color: var(--vscode-editor-background);
+    font-size: var(--vscode-font-size);
+}
+
+.loading {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    font-size: 16px;
+    color: var(--vscode-descriptionForeground);
+}
+
+/* Main Layout */
+.ui-editor {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+
+.toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 12px;
+    background-color: var(--vscode-editor-background);
+    border-bottom: 1px solid var(--vscode-panel-border);
+    gap: 12px;
+}
+
+.toolbar-left,
+.toolbar-right {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
+.toolbar-center {
+    flex: 1;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+}
+
+.status-indicator {
+    color: var(--vscode-inputValidation-warningForeground);
+    font-size: 12px;
+}
+
+.error-indicator {
+    color: var(--vscode-inputValidation-errorForeground);
+    font-size: 12px;
+    cursor: help;
+}
+
+.help-text {
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+}
+
+button {
+    padding: 6px 12px;
+    border: none;
+    border-radius: 2px;
+    cursor: pointer;
+    font-size: 13px;
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+
+button:hover {
+    background-color: var(--vscode-button-hoverBackground);
+}
+
+.btn-primary {
+    background-color: var(--vscode-button-background);
+    color: var(--vscode-button-foreground);
+}
+
+.btn-secondary {
+    background-color: var(--vscode-button-secondaryBackground);
+    color: var(--vscode-button-secondaryForeground);
+}
+
+.btn-secondary:hover {
+    background-color: var(--vscode-button-secondaryHoverBackground);
+}
+
+/* Editor Content */
+.editor-content {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+}
+
+.left-panel,
+.right-panel {
+    width: 300px;
+    background-color: var(--vscode-sideBar-background);
+    border-right: 1px solid var(--vscode-panel-border);
+    overflow-y: auto;
+    padding: 12px;
+}
+
+.right-panel {
+    border-right: none;
+    border-left: 1px solid var(--vscode-panel-border);
+}
+
+.center-panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    background-color: var(--vscode-editor-background);
+    overflow: auto;
+    padding: 20px;
+}
+
+/* Canvas */
+.canvas-wrapper {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+}
+
+.canvas-toolbar {
+    display: flex;
+    gap: 16px;
+    padding: 8px;
+    background-color: var(--vscode-editorWidget-background);
+    border: 1px solid var(--vscode-panel-border);
+    margin-bottom: 12px;
+    border-radius: 3px;
+    font-size: 12px;
+}
+
+.canvas-toolbar label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.canvas-container {
+    flex: 1;
+    overflow: auto;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+}
+
+.ui-canvas {
+    border: 2px solid var(--vscode-panel-border);
+    cursor: crosshair;
+    image-rendering: pixelated;
+}
+
+/* Menu Tree */
+.menu-tree h3,
+.button-inspector h3 {
+    font-size: 14px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.menu-info {
+    margin-bottom: 16px;
+    font-size: 12px;
+}
+
+.info-row {
+    display: flex;
+    justify-content: space-between;
+    padding: 4px 0;
+}
+
+.info-row .label {
+    color: var(--vscode-descriptionForeground);
+}
+
+.info-row .value {
+    font-weight: 500;
+}
+
+.button-list h4 {
+    font-size: 12px;
+    margin-bottom: 8px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.button-item {
+    padding: 8px;
+    margin-bottom: 4px;
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 3px;
+    cursor: pointer;
+    transition: background-color 0.1s;
+}
+
+.button-item:hover {
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.button-item.selected {
+    background-color: var(--vscode-list-activeSelectionBackground);
+    border-color: var(--vscode-focusBorder);
+}
+
+.button-item-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.button-index {
+    font-size: 10px;
+    color: var(--vscode-descriptionForeground);
+    min-width: 20px;
+}
+
+.button-id {
+    flex: 1;
+    font-weight: 500;
+    font-size: 13px;
+}
+
+.delete-btn {
+    padding: 2px 6px;
+    font-size: 16px;
+    line-height: 1;
+    background-color: transparent;
+    color: var(--vscode-descriptionForeground);
+}
+
+.delete-btn:hover {
+    background-color: var(--vscode-inputValidation-errorBackground);
+    color: var(--vscode-inputValidation-errorForeground);
+}
+
+.button-item-details {
+    display: flex;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.button-type {
+    padding: 2px 6px;
+    background-color: var(--vscode-badge-background);
+    color: var(--vscode-badge-foreground);
+    border-radius: 2px;
+}
+
+/* Button Inspector */
+.button-inspector {
+    font-size: 12px;
+}
+
+.property-group {
+    margin-bottom: 20px;
+}
+
+.property-group h4 {
+    font-size: 13px;
+    margin-bottom: 8px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.property-group label {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+    gap: 4px;
+}
+
+.property-group input[type="text"],
+.property-group input[type="number"],
+.property-group select,
+.property-group textarea {
+    padding: 6px 8px;
+    border: 1px solid var(--vscode-input-border);
+    background-color: var(--vscode-input-background);
+    color: var(--vscode-input-foreground);
+    border-radius: 2px;
+    font-family: inherit;
+    font-size: 12px;
+}
+
+.property-group input[type="text"]:focus,
+.property-group input[type="number"]:focus,
+.property-group select:focus,
+.property-group textarea:focus {
+    outline: 1px solid var(--vscode-focusBorder);
+}
+
+.property-group input[type="checkbox"] {
+    margin-right: 6px;
+}
+
+.property-group label button {
+    margin-left: 4px;
+    padding: 4px 8px;
+    font-size: 11px;
+}
+
+.json-editor {
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+}
+
+/* Callback Editor */
+.callback-editor {
+    border: 1px solid var(--vscode-panel-border);
+    border-radius: 3px;
+    margin-bottom: 8px;
+}
+
+.callback-header {
+    padding: 6px 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    cursor: pointer;
+    background-color: var(--vscode-editorWidget-background);
+}
+
+.callback-header:hover {
+    background-color: var(--vscode-list-hoverBackground);
+}
+
+.callback-header .indicator {
+    font-weight: bold;
+    color: var(--vscode-descriptionForeground);
+}
+
+.callback-body {
+    padding: 8px;
+    border-top: 1px solid var(--vscode-panel-border);
+}
+
+.callback-body label {
+    display: flex;
+    flex-direction: column;
+    margin-bottom: 8px;
+    gap: 4px;
+}
+
+/* Lua Scripts */
+.lua-scripts {
+    margin-top: 20px;
+}
+
+.lua-scripts h4 {
+    font-size: 12px;
+    margin-bottom: 8px;
+    color: var(--vscode-descriptionForeground);
+}
+
+.script-item {
+    padding: 6px;
+    margin-bottom: 4px;
+    background-color: var(--vscode-textCodeBlock-background);
+    border-radius: 2px;
+    font-family: 'Courier New', monospace;
+    font-size: 11px;
+}
