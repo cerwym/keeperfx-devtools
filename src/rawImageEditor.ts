@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
-import * as fs from 'fs';
+import { loadPalette, convertIndexedToRGBA } from './utils/paletteLoader';
 
 interface RawImageDocument extends vscode.CustomDocument {
     readonly pixels: Uint8Array;
@@ -9,7 +9,6 @@ interface RawImageDocument extends vscode.CustomDocument {
 }
 
 export class RawImageEditorProvider implements vscode.CustomReadonlyEditorProvider<RawImageDocument> {
-    private palette: Uint8Array | null = null;
     private readonly RAW_SIZE = 256 * 256;  // 256x256 pixels
 
     constructor(private readonly context: vscode.ExtensionContext) {}
@@ -40,10 +39,8 @@ export class RawImageEditorProvider implements vscode.CustomReadonlyEditorProvid
         webviewPanel: vscode.WebviewPanel,
         token: vscode.CancellationToken
     ): Promise<void> {
-        // Load palette if not already loaded
-        if (!this.palette) {
-            this.palette = await this.loadPalette();
-        }
+        // Load palette
+        const palette = await loadPalette();
 
         // Configure webview
         webviewPanel.webview.options = {
@@ -51,52 +48,12 @@ export class RawImageEditorProvider implements vscode.CustomReadonlyEditorProvid
         };
 
         // Set initial HTML
-        webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview, document);
+        webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview, document, palette);
     }
 
-    private async loadPalette(): Promise<Uint8Array> {
-        // Try to find palette.dat in the workspace
-        const workspaceFolders = vscode.workspace.workspaceFolders;
-        
-        if (workspaceFolders) {
-            // Try each workspace folder
-            for (const folder of workspaceFolders) {
-                const palettePath = path.join(folder.uri.fsPath, 'data', 'palette.dat');
-                
-                if (fs.existsSync(palettePath)) {
-                    const paletteData = fs.readFileSync(palettePath);
-                    
-                    if (paletteData.length === 768) {  // 256 colors × 3 bytes (RGB)
-                        vscode.window.showInformationMessage(`Loaded palette from ${path.basename(folder.uri.fsPath)}`);
-                        return paletteData;
-                    }
-                }
-            }
-        }
-
-        // If palette not found, show warning and use grayscale fallback
-        vscode.window.showWarningMessage('Could not find palette.dat in workspace. Using grayscale fallback.');
-        return this.createGrayscalePalette();
-    }
-
-    private createGrayscalePalette(): Uint8Array {
-        const palette = new Uint8Array(768);
-        for (let i = 0; i < 256; i++) {
-            const value = Math.floor((i / 255) * 63);  // 6-bit value
-            palette[i * 3] = value;     // R
-            palette[i * 3 + 1] = value; // G
-            palette[i * 3 + 2] = value; // B
-        }
-        return palette;
-    }
-
-    private getHtmlForWebview(webview: vscode.Webview, document: RawImageDocument): string {
-        if (!this.palette) {
-            return '<html><body><h3>Error: Palette not loaded</h3></body></html>';
-        }
-
+    private getHtmlForWebview(webview: vscode.Webview, document: RawImageDocument, palette: Uint8Array): string {
         // Convert indexed pixels to RGB using palette
-        const rgbaData = this.convertToRGBA(document.pixels, this.palette);
+        const rgbaData = convertIndexedToRGBA(document.pixels, palette);
         
         // Convert RGBA data to base64 for transmission to webview
         const rgbaBase64 = Buffer.from(rgbaData).toString('base64');
@@ -218,29 +175,5 @@ export class RawImageEditorProvider implements vscode.CustomReadonlyEditorProvid
     </script>
 </body>
 </html>`;
-    }
-
-    private convertToRGBA(pixels: Uint8Array, palette: Uint8Array): Uint8Array {
-        const rgba = new Uint8Array(pixels.length * 4);
-        
-        for (let i = 0; i < pixels.length; i++) {
-            const colorIndex = pixels[i];
-            const paletteOffset = colorIndex * 3;
-            
-            // Palette uses 6-bit RGB (0-63), scale to 8-bit (0-255)
-            const r = palette[paletteOffset] * 4;
-            const g = palette[paletteOffset + 1] * 4;
-            const b = palette[paletteOffset + 2] * 4;
-            
-            // Color index 0 is transparent
-            const a = colorIndex === 0 ? 0 : 255;
-            
-            rgba[i * 4] = r;
-            rgba[i * 4 + 1] = g;
-            rgba[i * 4 + 2] = b;
-            rgba[i * 4 + 3] = a;
-        }
-        
-        return rgba;
     }
 }

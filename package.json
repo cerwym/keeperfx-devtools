@@ -20,10 +20,18 @@
   ],
   "activationEvents": [
     "onCustomEditor:keeperfx.rawImageViewer",
-    "onCustomEditor:keeperfx.uiEditor"
+    "onCustomEditor:keeperfx.uiEditor",
+    "onCustomEditor:keeperfx.datViewer"
   ],
   "main": "./dist/extension.js",
   "contributes": {
+    "commands": [
+      {
+        "command": "keeperfx.showLogs",
+        "title": "Show Extension Logs",
+        "category": "KeeperFX DevTools"
+      }
+    ],
     "customEditors": [
       {
         "viewType": "keeperfx.rawImageViewer",
@@ -44,6 +52,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "keeperfx.datViewer",
+        "displayName": "KeeperFX Sprite Viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.dat"
+          }
+        ],
+        "priority": "option"
       }
     ]
   },
