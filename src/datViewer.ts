@@ -469,18 +469,23 @@ export class DatViewerProvider implements vscode.CustomReadonlyEditorProvider<Da
                         }
                     }
                     else {
-                        // DRAW COMMAND: Draw 'command' pixels
-                        const drawCount = Math.min(command, width - x, dataEnd - dataPos);
-                        for (let i = 0; i < drawCount; i++) {
-                            if (outputPos < pixelCount && dataPos < dataEnd) {
-                                pixels[outputPos++] = datData[dataPos++];
-                            }
-                            x++;
-                        }
+                        // DRAW COMMAND: Draw 'command' pixels (followed by 'command' palette indices)
+                        // We must consume ALL 'command' bytes from the stream, even if we can't draw them all
+                        const pixelsToRead = Math.min(command, dataEnd - dataPos);
+                        const pixelsToDraw = Math.min(command, width - x);
                         
-                        // If we ran out of data mid-command, that's a corruption
-                        if (drawCount < command && dataPos >= dataEnd) {
-                            console.warn('Sprite RLE data ended mid-command at line ' + y);
+                        // Read and draw what we can
+                        for (let i = 0; i < pixelsToRead; i++) {
+                            const colorIndex = datData[dataPos++];
+                            if (i < pixelsToDraw && outputPos < pixelCount) {
+                                pixels[outputPos++] = colorIndex;
+                            }
+                        }
+                        x += pixelsToDraw;
+                        
+                        // If we couldn't read all the pixel data, the stream is corrupted
+                        if (pixelsToRead < command) {
+                            console.warn('Sprite RLE data ended mid-command at line ' + y + ' (expected ' + command + ' bytes, got ' + pixelsToRead + ')');
                             // Fill rest of line with transparent
                             while (x < width && outputPos < pixelCount) {
                                 pixels[outputPos++] = 0;

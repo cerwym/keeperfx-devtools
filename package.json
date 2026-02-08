@@ -2,8 +2,8 @@
   "name": "keeperfx-devtools",
   "displayName": "KeeperFX Developer Tools",
   "description": "Development tools for KeeperFX modding (raw image viewer, and more)",
-  "version": "0.0.1",
-  "publisher": "cerwym",
+  "version": "0.0.2",
+  "publisher": "PeterLockett",
   "repository": {
     "type": "git",
     "url": "https://github.com/cerwym/keeperfx-devtools.git"
@@ -77,21 +77,23 @@
     "pretest": "npm run compile-tests && npm run compile && npm run lint",
     "check-types": "tsc --noEmit",
     "lint": "eslint src",
-    "test": "vscode-test"
+    "test": "vscode-test",
+    "deploy": "vsce publish"
   },
   "devDependencies": {
-    "@types/vscode": "^1.108.1",
     "@types/mocha": "^10.0.10",
     "@types/node": "22.x",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
-    "typescript-eslint": "^8.52.0",
-    "eslint": "^9.39.2",
+    "@types/vscode": "^1.108.1",
+    "@vscode/test-cli": "^0.0.12",
+    "@vscode/test-electron": "^2.5.2",
+    "@vscode/vsce": "^3.7.1",
     "esbuild": "^0.27.2",
+    "eslint": "^9.39.2",
     "npm-run-all": "^4.1.5",
     "typescript": "^5.9.3",
-    "@vscode/test-cli": "^0.0.12",
-    "@vscode/test-electron": "^2.5.2"
+    "typescript-eslint": "^8.52.0"
   },
   "dependencies": {
     "react": "^18.2.0",
