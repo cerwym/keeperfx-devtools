@@ -50,7 +50,7 @@ All integers little-endian. Source of truth: `src/kfx/save/core/save_codec.{h,cp
 
 **Record encoding:** fields in schema order, each with all its elements (last dimension fastest). Scalars and strings are raw little-endian. A struct field is its fields in turn. A union is `u8 code` (0 none, otherwise the 1-based member): a raw member is `raw_size` bytes in the writer's byte order, a struct member is its fields, then `u16 tail_length` and, when that is not 0, `u16 tail_offset` plus `tail_length` bytes.
 
-**Chunk to struct (by convention, not stored in the file):** `META` is `CatalogueEntry`, `GAME` is `Game`, `ILVL` is `IntralevelData`, `PHDR` is `PacketSaveHead`. `RECS` is a `u32` count followed by that many records of the file kind's type (`HSCR`: `HighScore`, `NCFG`: `ConfigInfo`, `CONT`: `ContinueData` for the link file `fx1lastf.sav`, `IntralevelData` for campaign progress `*.cid`; the decoder picks whichever of the two the file's `SCHM` contains). The formats of `NAMS` and `CONF` are in `save_names.cpp` and `save_config_overlay.cpp`; the plan reads them from there.
+**Chunk to struct (by convention, not stored in the file):** `META` is `CatalogueEntry`, `GAME` is `Game`, `ILVL` is `IntralevelData`, `PHDR` is `PacketSaveHead`. `RECS` is records of the file kind's type back to back until the chunk ends (there is no stored count; a record's own decoded length gives the start of the next) (`HSCR`: `HighScore`, `NCFG`: `ConfigInfo`, `CONT`: `ContinueData` for the link file `fx1lastf.sav`, `IntralevelData` for campaign progress `*.cid`; the decoder picks whichever of the two the file's `SCHM` contains). The formats of `NAMS` and `CONF` are in `save_names.cpp` and `save_config_overlay.cpp`; the plan reads them from there.
 
 Old-format files (a `u32` chunk length first, then `INFO`) are not KFXS. They only get the old-save panel (section 6).
 
@@ -76,11 +76,15 @@ test/kfxs/                node:test suites and fixtures
 - **Damage tolerance:** a bad header or a failed chunk CRC does not stop the file opening. The failing chunk is marked and the readable chunks stay available. A truncated file shows the chunks before the break. A decode error inside one chunk is shown in that chunk's tab and does not affect the others.
 - **No exceptions across the protocol:** every decoder entry point returns a result with an error list.
 
+### 4a. Name domains
+
+The `NAMS` chunk lists the code names of each config table (creature models, rooms, traps, doors, objects, spells, powers, shots, effects, effect elements, effect generators, instances), but the schema does not say which fields are indices into which table. The extension keeps a table of the tagged fields, taken from the game's schema tables (`name_domain` entries): `UserState.chosen_power_kind`, `CastedSpellData.spkind`, `CreatureControl.instance_id`, `active_instance_id`, `summon_spl_idx`, `active_disease_spell`, `active_teleport_spell`, `active_timebomb_spell`, `Room.kind`, and two fields whose table depends on a sibling: `Thing.model` (by `Thing.class_id`) and `Dungeon.manufacture_kind` (by `Dungeon.manufacture_class`). A field not in the table just shows its number. The table can go stale when the game adds tagged fields; a test checks it against the domain ids in the file's `NAMS` chunk only for consistency, not completeness.
+
 ## 5. User interface (M1)
 
 Tabs:
-- **Overview:** file kind, format major.minor, size, the `META` fields (level, campaign, player, game time, build version, platform), and the chunk table: id, stored and raw size, flags, CRC status.
-- **State:** a searchable tree of `Game` (in a savegame) and `IntralevelData`. Each row shows name, type, dimensions and value. Indices that name a config entry show the name beside the number. A path box jumps to a path. Arrays are paged.
+- **Overview:** file kind, format major.minor, size, the `META` fields (save name, level, campaign name and file, player name, flags, game version), and the chunk table: id, stored and raw size, flags, CRC status.
+- **State:** a searchable tree of `Game` (in a savegame) and `IntralevelData`. Each row shows name, type, dimensions and value. Indices that name a config entry show the name beside the number: the file's schema does not say which fields those are, so the extension carries a small table of them (section 4a). A path box jumps to a path. Arrays are paged.
 - **Config:** the config overlay entries (path, type, value).
 - **Names:** the name tables, one section per domain.
 - **Lua:** the serialised Lua state as text when it is printable, otherwise hex.
