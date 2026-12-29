@@ -65,19 +65,26 @@ const MANUFACTURE_DOMAIN: Readonly<Record<number, number>> = {
     9: NameDomain.Door,
 };
 
+/** The config table a field indexes, if it is such an index. */
+export function domainOf(structName: string, fieldName: string,
+    sibling: (name: string) => number | undefined): number | undefined {
+    const key = `${structName}.${fieldName}`;
+    if (key === 'Thing.model') {
+        return THING_MODEL_DOMAIN[sibling('class_id') ?? -1];
+    }
+    if (key === 'Dungeon.manufacture_kind') {
+        return MANUFACTURE_DOMAIN[sibling('manufacture_class') ?? -1];
+    }
+    return TAGGED_FIELDS[key];
+}
+
 export function makeNameResolver(tables: NameTable[]): NameResolver {
     const byDomain = new Map<number, string[]>();
     for (const table of tables) {
         byDomain.set(table.domain, table.names);
     }
     return (structName, fieldName, value, sibling) => {
-        const key = `${structName}.${fieldName}`;
-        let domain: number | undefined = TAGGED_FIELDS[key];
-        if (key === 'Thing.model') {
-            domain = THING_MODEL_DOMAIN[sibling('class_id') ?? -1];
-        } else if (key === 'Dungeon.manufacture_kind') {
-            domain = MANUFACTURE_DOMAIN[sibling('manufacture_class') ?? -1];
-        }
+        const domain = domainOf(structName, fieldName, sibling);
         const names = domain === undefined ? undefined : byDomain.get(domain);
         const name = names?.[value];
         return name ? name : undefined;

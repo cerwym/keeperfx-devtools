@@ -24,6 +24,9 @@ export interface Location {
     offset: number;
     type: number;
     size: number;
+    /** The struct and field, when the value is a field and not an array element. */
+    structName?: string;
+    fieldName?: string;
 }
 
 export interface Children {
@@ -110,7 +113,10 @@ export class RecordReader {
                     || (field.dims.length > 0 && !isString)) {
                     return undefined;
                 }
-                return { offset: this.fieldOffsets(ctx.def, ctx.offset)[index], type: field.type, size: this.elemBytes(field) };
+                return {
+                    offset: this.fieldOffsets(ctx.def, ctx.offset)[index], type: field.type, size: this.elemBytes(field),
+                    structName: ctx.def.name, fieldName: field.name,
+                };
             }
             if (ctx.kind !== 'array' || ctx.field.type === StoredType.Struct || typeof last !== 'number'
                 || last < 0 || last >= ctx.count) {

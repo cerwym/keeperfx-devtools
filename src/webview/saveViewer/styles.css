@@ -1,0 +1,72 @@
+body {
+    margin: 0;
+    padding: 0;
+    color: var(--vscode-foreground);
+    background: var(--vscode-editor-background);
+    font-family: var(--vscode-font-family);
+    font-size: var(--vscode-font-size);
+}
+
+.viewer { padding: 8px 16px; }
+.loading { padding: 16px; }
+
+.tabs, .subtabs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+.tabs { border-bottom: 1px solid var(--vscode-panel-border); }
+
+button {
+    color: var(--vscode-button-secondaryForeground);
+    background: var(--vscode-button-secondaryBackground);
+    border: 1px solid transparent;
+    padding: 3px 10px;
+    cursor: pointer;
+}
+button:hover { background: var(--vscode-button-secondaryHoverBackground); }
+button.active { color: var(--vscode-button-foreground); background: var(--vscode-button-background); }
+
+input {
+    color: var(--vscode-input-foreground);
+    background: var(--vscode-input-background);
+    border: 1px solid var(--vscode-input-border, transparent);
+    padding: 3px 6px;
+    margin-right: 6px;
+    min-width: 220px;
+}
+
+table { border-collapse: collapse; margin: 6px 0; }
+th, td { text-align: left; padding: 2px 12px 2px 0; vertical-align: top; }
+.facts th { color: var(--vscode-descriptionForeground); font-weight: normal; }
+.grid th { border-bottom: 1px solid var(--vscode-panel-border); }
+.grid td.num { text-align: right; font-variant-numeric: tabular-nums; }
+tr.bad td { color: var(--vscode-errorForeground); }
+
+.problems {
+    margin: 8px 0;
+    padding: 6px 6px 6px 24px;
+    color: var(--vscode-errorForeground);
+    border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
+}
+
+pre {
+    font-family: var(--vscode-editor-font-family);
+    background: var(--vscode-textCodeBlock-background);
+    padding: 6px;
+    overflow: auto;
+    max-height: 50vh;
+}
+
+details { margin: 2px 0; }
+summary { cursor: pointer; }
+
+.tree { font-family: var(--vscode-editor-font-family); }
+.tree-tools { margin-bottom: 6px; }
+.tree-message { color: var(--vscode-errorForeground); }
+.tree-root { font-weight: bold; padding: 2px 0; }
+.tree-row { display: flex; gap: 8px; align-items: baseline; padding: 1px 0; white-space: nowrap; }
+.tree-row:hover { background: var(--vscode-list-hoverBackground); }
+.tree-row.selected { background: var(--vscode-list-activeSelectionBackground); color: var(--vscode-list-activeSelectionForeground); }
+.tree-toggle { width: 12px; cursor: pointer; user-select: none; }
+.tree-name { min-width: 120px; }
+.tree-type, .tree-count { color: var(--vscode-descriptionForeground); }
+.tree-value { color: var(--vscode-debugTokenExpression-number, var(--vscode-foreground)); }
+.tree-note-name { color: var(--vscode-textLink-foreground); }
+.tree-more { padding: 2px 0; }
