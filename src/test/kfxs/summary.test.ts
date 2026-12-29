@@ -57,3 +57,8 @@ test('the bug report text has the player only when asked, and says when the save
     assert.match(copyText(summary, { includePlayer: true, editedOutside: false }), /Player: Zed/);
     assert.match(copyText(summary, { includePlayer: false, editedOutside: true }), /edited outside the game/);
 });
+
+test('an empty player name is empty, not missing', () => {
+    assert.equal(buildSummary(undefined, [{ label: 'Player', value: '' }], []).playerName, '');
+    assert.equal(buildSummary(undefined, [], []).playerName, null);
+});

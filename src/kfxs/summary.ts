@@ -125,7 +125,7 @@ export function buildSummary(game: RecordReader | undefined, meta: MetaRow[], na
     return {
         saveName: text('Save name'),
         campaign: text('Campaign'),
-        playerName: text('Player'),
+        playerName: meta.find(row => row.label === 'Player')?.value ?? null,
         level: level === null ? null : Number(level),
         gameTurns: game?.number(['play_gameturn']) ?? null,
         keepers: game ? readKeepers(game, things.traps) : [],
@@ -141,7 +141,7 @@ export function copyText(summary: Summary, options: { includePlayer: boolean; ed
         `Game turns played: ${show(summary.gameTurns)}`,
     ];
     if (options.includePlayer) {
-        lines.push(`Player: ${show(summary.playerName)}`);
+        lines.push(`Player: ${show(summary.playerName === '' ? 'none' : summary.playerName)}`);
     }
     for (const keeper of summary.keepers) {
         lines.push(`${keeper.label} keeper: gold ${show(keeper.gold)}, creatures ${show(keeper.creatures)}, `

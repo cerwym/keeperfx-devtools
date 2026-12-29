@@ -43,7 +43,7 @@ function SummaryPage({ state, host }: Props): React.ReactElement {
                             <tr><th>Save name</th><td>{show(summary.saveName)}</td></tr>
                             <tr><th>Campaign</th><td>{show(summary.campaign)}</td></tr>
                             <tr><th>Level</th><td>{show(summary.level)}</td></tr>
-                            <tr><th>Player</th><td>{show(summary.playerName)}</td></tr>
+                            <tr><th>Player</th><td>{show(summary.playerName === '' ? 'none' : summary.playerName)}</td></tr>
                             <tr><th>Game version</th><td>{state.model.meta.find(row => row.label === 'Game version')?.value}</td></tr>
                             <tr><th>Game turns played</th><td>{show(summary.gameTurns)}</td></tr>
                         </tbody>
