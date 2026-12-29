@@ -23,10 +23,11 @@ One viewer serves both: friendly by default, everything one switch away.
 - From a field in the save, open its declaration, its save table line, or its uses.
 - From a saved field in the source, show it in an open save with its value.
 - Links follow whatever is checked out in the open workspace.
+- Edit values in a save and write it back safely.
 
 ## Non-goals
 
-- Editing save values (still the later milestone of the October design).
+- Adding or removing creatures, rooms or other things; editing the Lua state or the config overlay.
 - Comparing two saves, decoding replay packets, converting old saves.
 - General C/C++ code intelligence.
 
@@ -53,6 +54,18 @@ This is what opens by default. It uses plain words only: no struct names, chunk 
 **Developer view** is a switch in the corner, remembered between sessions. It adds the State, Schema, Config, Names, Lua and chunk tabs and the code links. A creature or keeper has "Show all fields", which switches to the developer view at that record.
 
 The tester view reads fields by name. If a game version renames or removes one, that column or figure shows "not available" and the rest works. New fields do not appear in the tester view without an extension update; they always appear in the developer view.
+
+## Editing
+
+In scope for this work; section 9 of the October design says what can be edited and how the file is written (only the touched chunk is rebuilt, undo and redo, `.bak` copy on by default).
+
+- **Tester view:** gold, and a creature's level and health, edited in place with plain limits. A config index is chosen by name from a list.
+- **Developer view:** any fixed-width value.
+- A damaged save opens read-only.
+- A save from a newer format major is not editable.
+- The first edit of a session says plainly that the game may reject or crash on values it does not expect.
+- **Marking edited saves:** an edited file gets a small optional chunk, `EDIT`, which the game skips. The viewer shows "edited outside the game" and "Copy for bug report" says so, to keep doctored saves from being mistaken for real bugs. The mark is gone once the game saves again.
+- A figure that the game keeps in more than one place (a keeper's total gold, for instance) must be checked against the game code before the tester view offers it for editing, so that an edit does not leave the save inconsistent.
 
 ## Name domains from the source
 
@@ -125,6 +138,7 @@ As in the October design and its plan: TypeScript, no native dependencies, Node 
 - Table and declaration parsing: unit tests on small excerpts of the game's source kept as fixtures, including aliases, unions, dotted names, typedef and conditional definitions.
 - A check, skipped when no game checkout is given, that reports the match rate of a fixture save against it.
 - The tester view's figures are tested against known values of the fixture saves; a missing field gives "not available", not a failure.
+- Editing: an edited file reads back with the new value and every other chunk byte for byte the same, apart from the added `EDIT` chunk. Loading an edited save in the game is checked by hand.
 - Someone who does not program tries the tester view before release.
 - The October fixtures predate `SPRN`, `CILD` and `.cid` as `ILVL`. A current save with mod sprites is wanted as a fixture; synthetic files cover these until then.
 - Hover, commands and navigation are checked by hand in VS Code.
@@ -135,4 +149,4 @@ The parsing method, the wording of messages, the look of the link buttons, and h
 
 ## Delivery order
 
-Viewer with the tester view first, then the developer view's links from save to code, then code to save, so each step is usable. The October plan is to be revised for the format changes and extended with the linking.
+Viewer with the tester view first, then the developer view's links from save to code, then code to save, so each step is usable. Editing comes after the tester view and before the code links. The October plan is to be revised for the format changes and extended with the linking.
