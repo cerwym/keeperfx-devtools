@@ -120,3 +120,26 @@ export function recordString(schema: Schema, data: Uint8Array, struct: string, f
     const node = new RecordReader(schema, data, struct).children([], 0, 1000).nodes.find(n => n.name === field);
     return node?.value === undefined ? undefined : cString(new TextEncoder().encode(JSON.parse(node.value)));
 }
+
+export interface SpriteTable {
+    /** 1 animation, 2 icon. */
+    table: number;
+    entries: { name: string; first: number; fpFirst: number; frames: number }[];
+}
+
+/** SPRN: u16 table count, then per table u16 id, u32 count, and per entry a name and three u32. */
+export function parseSprites(data: Uint8Array): SpriteTable[] {
+    const reader = new ByteReader(data);
+    const tables: SpriteTable[] = [];
+    const tableCount = reader.u16();
+    for (let i = 0; i < tableCount; i++) {
+        const table = reader.u16();
+        const count = reader.u32();
+        const entries: SpriteTable['entries'] = [];
+        for (let n = 0; n < count; n++) {
+            entries.push({ name: reader.str(), first: reader.u32(), fpFirst: reader.u32(), frames: reader.u32() });
+        }
+        tables.push({ table, entries });
+    }
+    return tables;
+}

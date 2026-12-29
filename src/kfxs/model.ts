@@ -1,7 +1,7 @@
 import { ChunkFlag, hasMagic, parseContainer, unpackChunk } from './container';
 import type { ChunkInfo, FileHeader } from './container';
-import { CHUNK_STRUCT, parseConfigOverlay, parseNames, recordStructFor, splitRecords } from './chunks';
-import type { ConfigEntry } from './chunks';
+import { CHUNK_STRUCT, parseConfigOverlay, parseNames, parseSprites, recordStructFor, splitRecords } from './chunks';
+import type { ConfigEntry, SpriteTable } from './chunks';
 import { parseLegacySave } from './legacy';
 import type { LegacyInfo } from './legacy';
 import { DOMAIN_LABELS, makeNameResolver } from './names';
@@ -70,6 +70,10 @@ export interface ViewModel {
     lua?: LuaInfo;
     schema?: SchemaStruct[];
     legacy?: LegacyInfo;
+    sprites?: SpriteTable[];
+    campaignData?: LuaInfo;
+    /** The extension has written this file since the game last did. */
+    editedOutside: boolean;
 }
 
 export const MAX_RECORD_ROWS = 200;
@@ -167,6 +171,7 @@ export class SaveDocumentModel {
             chunks: [],
             meta: [],
             trees: [],
+            editedOutside: false,
         };
         if (hasMagic(file)) {
             this.view.kind = 'kfxs';
@@ -251,6 +256,25 @@ export class SaveDocumentModel {
         const luaData = data.get('LUA ');
         if (luaData) {
             view.lua = luaInfo(luaData);
+        }
+
+        const campaignData = data.get('CILD');
+        if (campaignData) {
+            view.campaignData = luaInfo(campaignData);
+        }
+
+        view.editedOutside = container.chunks.some(chunk => chunk.id === 'EDIT');
+
+        const spriteData = data.get('SPRN');
+        if (spriteData) {
+            try {
+                view.sprites = parseSprites(spriteData);
+            } catch (error) {
+                const row = view.chunks.find(chunk => chunk.id === 'SPRN');
+                if (row) {
+                    row.problem ??= (error as Error).message;
+                }
+            }
         }
 
         if (!schema) {
