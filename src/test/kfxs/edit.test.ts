@@ -48,14 +48,14 @@ test('a config index must name an entry, and a missing field is refused', () => 
 });
 
 test('gold moves the total and the off-map part together', () => {
-    assert.deepEqual(goldEdits(0, 3000, 1000, 5000).edits?.map(edit => edit.value), ['5000', '3000']);
-    assert.match(goldEdits(0, 3000, 1000, 1999).problem ?? '', /2000/);
+    assert.deepEqual(goldEdits(0, 3000, 1000, '5000').edits?.map(edit => edit.value), ['5000', '3000']);
+    assert.match(goldEdits(0, 3000, 1000, '1999').problem ?? '', /2000/);
 });
 
 test('health stays between 1 and the maximum', () => {
-    assert.ok(healthEdit(3, 250, 0).problem);
-    assert.ok(healthEdit(3, 250, 251).problem);
-    assert.equal(healthEdit(3, 250, 250).edits?.[0].value, '250');
+    assert.ok(healthEdit(3, 250, '0').problem);
+    assert.ok(healthEdit(3, 250, '251').problem);
+    assert.equal(healthEdit(3, 250, '250').edits?.[0].value, '250');
 });
 
 test('damaged files and files that are not saves are read-only', () => {

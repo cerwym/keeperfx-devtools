@@ -4,11 +4,6 @@ import type { CreatureRow, Keeper, Maybe } from '../../kfxs/summary';
 import type { Host } from './host';
 import { ValueInput } from './ValueInput';
 
-const SUBJECTS: Readonly<Record<string, string>> = {
-    META: 'save title', SCHM: 'save description', NAMS: 'name list', CONF: 'level settings', GAME: 'game',
-    ILVL: 'campaign progress', CILD: 'campaign script data', 'LUA ': 'level script', SPRN: 'mod graphics',
-};
-
 interface Props {
     state: ViewerState;
     host: Host;
@@ -18,22 +13,14 @@ interface Props {
 const show = (value: Maybe<string | number>): React.ReactNode =>
     value === null ? <span className="missing">not available</span> : value;
 
-function health(state: ViewerState): { good: boolean; lines: string[] } {
-    const lines = state.model.chunks.filter(chunk => chunk.problem)
-        .map(chunk => `The ${SUBJECTS[chunk.id] ?? 'extra'} part of this save is damaged; the rest can be read.`);
-    if (lines.length === 0 && state.model.problems.length > 0) {
-        lines.push('Parts of this save could not be read. It may be damaged or from a newer game.');
-    }
-    return { good: lines.length === 0, lines: lines.length === 0 ? ['This save looks intact.'] : lines };
-}
-
 function SummaryPage({ state, host }: Props): React.ReactElement {
     const [includePlayer, setIncludePlayer] = useState(false);
     const summary = state.model.summary;
-    const status = health(state);
+    const damage = state.model.damage;
     return (
         <div>
-            {status.lines.map(line => <p key={line} className={status.good ? 'ok' : 'warning'}>{line}</p>)}
+            {damage.length === 0 && <p className="ok">This save looks intact.</p>}
+            {damage.map(line => <p key={line} className="warning">{line}</p>)}
             {state.model.editedOutside && <p className="warning">Edited outside the game.</p>}
             {state.model.kind === 'kfxs' && !summary && <p>There is no game in this file to summarise.</p>}
             {summary && (
@@ -97,7 +84,7 @@ function Creatures({ state, host, showAll }: Props): React.ReactElement {
     return (
         <div>
             <input placeholder="Search by kind or owner" value={search} onChange={event => setSearch(event.target.value)} />
-            <span className="count">{rows.length} creatures</span>
+            <span className="count">{state.model.summary?.creaturesKnown ? `${rows.length} creatures` : 'Creatures are not available in this save.'}</span>
             <table className="grid">
                 <thead><tr>
                     {COLUMNS.map(([column, label]) => (

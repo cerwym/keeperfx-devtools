@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ViewModel } from '../../kfxs/model';
 import type { PathSeg } from '../../kfxs/record';
 import type { ViewerState } from '../../saveViewer/messages';
@@ -236,20 +236,15 @@ export function App({ host }: { host: Host }): React.ReactElement {
     const [developer, setDeveloper] = useState(false);
     const [tab, setTab] = useState('overview');
     const [target, setTarget] = useState<Reveal | undefined>();
-    /** The array elements last looked at, so that a link from code lands on the same one. */
-    const viewed = useRef(new Map<string, number>());
-
     useEffect(() => host.start(
         next => {
             setState(next);
             setDeveloper(current => current || next.developerView);
         },
         reveal => {
-            const path = reveal.path.map((segment, index) => typeof segment === 'number'
-                ? viewed.current.get(String(reveal.path[index - 1])) ?? segment : segment);
             setDeveloper(true);
             setTab('state');
-            setTarget({ treeId: reveal.treeId, path });
+            setTarget(reveal);
         }), [host]);
 
     if (!state) {
@@ -263,7 +258,7 @@ export function App({ host }: { host: Host }): React.ReactElement {
         return <NotASave model={model} host={host} />;
     }
     const showAll = (path: PathSeg[]): void => {
-        viewed.current.set(String(path[0]), Number(path[1]));
+        host.send({ type: 'viewed', name: String(path[0]), index: Number(path[1]) });
         setDeveloper(true);
         setTab('state');
         setTarget({ treeId: 'GAME', path });

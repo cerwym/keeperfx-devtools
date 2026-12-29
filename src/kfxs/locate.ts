@@ -27,3 +27,8 @@ export function pathsTo(schema: Schema, roots: string[], struct: string, field: 
     }
     return found;
 }
+
+/** The same path through the array elements last looked at, keyed by the array's field name. */
+export function withViewed(path: PathSeg[], viewed: ReadonlyMap<string, number>): PathSeg[] {
+    return path.map((segment, index) => typeof segment === 'number' ? viewed.get(String(path[index - 1])) ?? segment : segment);
+}

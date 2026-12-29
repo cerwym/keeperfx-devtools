@@ -24,6 +24,10 @@ export interface TreeNode {
     owner?: string;
     /** The config table the value indexes. */
     domain?: number;
+    /** The whole text of a string too long to show. */
+    full?: string;
+    /** The string's array holds more than this one text, so it must not be edited. */
+    locked?: boolean;
 }
 
 export interface Location {
@@ -405,7 +409,7 @@ export class RecordReader {
             return { ...base, kind: 'array', childCount: next.count };
         }
         if (field.type === StoredType.Str) {
-            return { ...base, kind: 'string', value: this.stringValue(offset, this.elemBytes(field)) };
+            return { ...base, kind: 'string', ...this.stringParts(offset, this.elemBytes(field)) };
         }
         const raw = this.readScalar(field.type, offset);
         const node: TreeNode = { ...base, kind: 'scalar', value: this.formatScalar(field.type, raw) };
@@ -449,7 +453,7 @@ export class RecordReader {
                 nodes.push({ ...base, type: def.name, kind: 'struct', childCount: def.fields.length });
             } else if (field.type === StoredType.Str) {
                 const capacity = this.elemBytes(field);
-                nodes.push({ ...base, type: `char[${capacity}]`, kind: 'string', value: this.stringValue(ctx.offset + i * capacity, capacity) });
+                nodes.push({ ...base, type: `char[${capacity}]`, kind: 'string', ...this.stringParts(ctx.offset + i * capacity, capacity) });
             } else {
                 const size = TYPE_SIZE[field.type];
                 const raw = this.readScalar(field.type, ctx.offset + i * size);
@@ -459,10 +463,16 @@ export class RecordReader {
         return { nodes, total: ctx.count };
     }
 
-    private stringValue(offset: number, capacity: number): string {
-        const text = cString(this.data.subarray(offset, offset + capacity));
-        const shown = text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT)}...` : text;
-        return JSON.stringify(shown);
+    private stringParts(offset: number, capacity: number): { value: string; full?: string; locked?: boolean } {
+        const bytes = this.data.subarray(offset, offset + capacity);
+        const text = cString(bytes);
+        const long = text.length > MAX_TEXT;
+        const end = bytes.indexOf(0);
+        return {
+            value: JSON.stringify(long ? `${text.slice(0, MAX_TEXT)}...` : text),
+            full: long ? text : undefined,
+            locked: end >= 0 && bytes.subarray(end).some(byte => byte !== 0) ? true : undefined,
+        };
     }
 
     private readScalar(type: number, offset: number): number | bigint {

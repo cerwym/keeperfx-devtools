@@ -31,9 +31,13 @@ export class CodeLinks implements vscode.Disposable {
     private readonly subscriptions: vscode.Disposable[];
 
     constructor() {
+        let pending: NodeJS.Timeout | undefined;
         const drop = (): void => {
-            this.source = undefined;
-            this.changed.fire();
+            clearTimeout(pending);
+            pending = setTimeout(() => {
+                this.source = undefined;
+                this.changed.fire();
+            }, 500);
         };
         this.subscriptions = [
             this.watcher, this.changed,
@@ -47,7 +51,11 @@ export class CodeLinks implements vscode.Disposable {
     }
 
     private load(): Promise<Source | undefined> {
-        this.source ??= this.read();
+        this.source ??= this.read().catch(() => {
+            // A file can vanish mid-read, during a branch switch say: try again next time.
+            this.source = undefined;
+            return undefined;
+        });
         return this.source;
     }
 
@@ -175,7 +183,10 @@ const COMMAND = 'keeperfx.showInSave';
 
 /** The code to save direction: a hover link and a command on saved fields in C and C++ files. */
 export function registerShowInSave(links: CodeLinks,
-    saves: { reveal(struct: string, field: string): Promise<void>; peek(struct: string, field: string): string | undefined }): vscode.Disposable {
+    saves: {
+        reveal(struct: string, field: string): Promise<void>;
+        peek(struct: string, field: string): { value: string; where: string } | undefined;
+    }): vscode.Disposable {
     const hover = vscode.languages.registerHoverProvider(['c', 'cpp'], {
         async provideHover(document, position) {
             const found = await links.fieldAt(document, position);
@@ -188,7 +199,7 @@ export function registerShowInSave(links: CodeLinks,
                 `[Show in save](command:${COMMAND}?${encodeURIComponent(JSON.stringify([found.struct, found.field]))})`);
             text.isTrusted = { enabledCommands: [COMMAND] };
             if (value !== undefined) {
-                text.appendText(`\nValue in the open save: ${value}`);
+                text.appendText(`\nIn the open save, ${value.where} is ${value.value}`);
             }
             return new vscode.Hover(text, range);
         },

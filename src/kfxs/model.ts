@@ -78,6 +78,8 @@ export interface ViewModel {
     campaignData?: LuaInfo;
     /** The extension has written this file since the game last did. */
     editedOutside: boolean;
+    /** A sentence for each damaged part, in plain words. */
+    damage: string[];
 }
 
 export const MAX_RECORD_ROWS = 200;
@@ -161,6 +163,20 @@ function schemaSummary(schema: Schema): SchemaStruct[] {
     });
 }
 
+const SUBJECTS: Readonly<Record<string, string>> = {
+    META: 'save title', SCHM: 'save description', NAMS: 'name list', CONF: 'level settings', GAME: 'game',
+    ILVL: 'campaign progress', CILD: 'campaign script data', 'LUA ': 'level script', SPRN: 'mod graphics',
+};
+
+function damageLines(chunks: ChunkRow[], problems: string[]): string[] {
+    const lines = chunks.filter(chunk => chunk.problem)
+        .map(chunk => `The ${SUBJECTS[chunk.id] ?? 'extra'} part of this save is damaged; the rest can be read.`);
+    if (lines.length === 0 && problems.length > 0) {
+        lines.push('Parts of this save could not be read. It may be damaged or from a newer game.');
+    }
+    return lines;
+}
+
 /** A file opened in the viewer: what it shows, and the means to read tree nodes on demand. */
 export class SaveDocumentModel {
     readonly view: ViewModel;
@@ -178,10 +194,12 @@ export class SaveDocumentModel {
             meta: [],
             trees: [],
             editedOutside: false,
+            damage: [],
         };
         if (hasMagic(file)) {
             this.view.kind = 'kfxs';
             this.readKfxs(file);
+            this.view.damage = damageLines(this.view.chunks, this.view.problems);
             return;
         }
         const legacy = parseLegacySave(file);

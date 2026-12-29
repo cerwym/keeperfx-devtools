@@ -36,6 +36,9 @@ export interface Summary {
     gameTurns: Maybe<number>;
     keepers: Keeper[];
     creatures: CreatureRow[];
+    /** false when this save's things can not be read, so an empty list means nothing. */
+    creaturesKnown: boolean;
+    gameVersion: Maybe<string>;
 }
 
 const OWNERS = ['Red', 'Blue', 'Green', 'Yellow', 'Heroes', 'Neutral'];
@@ -57,11 +60,12 @@ function ownerLabel(index: number | undefined): string {
     return OWNERS[index] ?? `Player ${index + 1}`;
 }
 
-function readThings(game: RecordReader, names: NameTable[]): { creatures: CreatureRow[]; traps: Map<number, number> } {
+function readThings(game: RecordReader, names: NameTable[]): { creatures: CreatureRow[]; traps: Map<number, number>; known: boolean } {
     const models = names.find(table => table.domain === CREATURE_MODELS)?.names ?? [];
     const creatures: CreatureRow[] = [];
     const traps = new Map<number, number>();
     const count = game.length(['things_data']);
+    const known = count > 0 && ['alloc_flags', 'class_id', 'owner'].every(field => game.number(['things_data', 0, field]) !== undefined);
     for (let thing = 0; thing < count; thing++) {
         const read = (...field: PathSeg[]): number | undefined => game.number(['things_data', thing, ...field]);
         if (!((read('alloc_flags') ?? 0) & EXISTS)) {
@@ -75,7 +79,7 @@ function readThings(game: RecordReader, names: NameTable[]): { creatures: Creatu
         if (classId !== CLASS_CREATURE) {
             continue;
         }
-        const model = read('model') ?? -1;
+        const model = read('model');
         const control = read('ccontrol_idx') ?? 0;
         const fromControl = (field: string): number | undefined =>
             control > 0 ? game.number(['cctrl_data', control, field]) : undefined;
@@ -84,7 +88,7 @@ function readThings(game: RecordReader, names: NameTable[]): { creatures: Creatu
         const y = read('mappos', 'y.val');
         creatures.push({
             thing,
-            kind: models[model] ? friendlyName(models[model]) : `Unknown creature ${model}`,
+            kind: model === undefined ? 'not available' : models[model] ? friendlyName(models[model]) : `Unknown creature ${model}`,
             owner: ownerLabel(owner),
             level: level === undefined ? null : level + 1,
             health: read('health') ?? null,
@@ -93,10 +97,10 @@ function readThings(game: RecordReader, names: NameTable[]): { creatures: Creatu
             y: y === undefined ? null : Math.floor(y / SUBTILE),
         });
     }
-    return { creatures, traps };
+    return { creatures, traps, known };
 }
 
-function readKeepers(game: RecordReader, traps: Map<number, number>): Keeper[] {
+function readKeepers(game: RecordReader, traps: Map<number, number> | undefined): Keeper[] {
     const keepers: Keeper[] = [];
     const count = Math.min(game.length(['dungeon']), MAX_KEEPERS);
     for (let index = 0; index < count; index++) {
@@ -108,7 +112,7 @@ function readKeepers(game: RecordReader, traps: Map<number, number>): Keeper[] {
             offmapGold: read('offmap_money_owned'),
             creatures: read('num_active_creatrs'),
             rooms: read('total_rooms'),
-            traps: traps.get(index) ?? 0,
+            traps: traps ? traps.get(index) ?? 0 : null,
             doors: read('total_doors'),
         };
         if ((keeper.gold ?? 0) > 0 || (keeper.creatures ?? 0) > 0 || (keeper.rooms ?? 0) > 0) {
@@ -121,22 +125,25 @@ function readKeepers(game: RecordReader, traps: Map<number, number>): Keeper[] {
 export function buildSummary(game: RecordReader | undefined, meta: MetaRow[], names: NameTable[]): Summary {
     const text = (label: string): Maybe<string> => meta.find(row => row.label === label)?.value || null;
     const level = text('Level');
-    const things = game ? readThings(game, names) : { creatures: [], traps: new Map<number, number>() };
+    const things = game ? readThings(game, names) : { creatures: [], traps: new Map<number, number>(), known: false };
     return {
         saveName: text('Save name'),
         campaign: text('Campaign'),
         playerName: meta.find(row => row.label === 'Player')?.value ?? null,
         level: level === null ? null : Number(level),
         gameTurns: game?.number(['play_gameturn']) ?? null,
-        keepers: game ? readKeepers(game, things.traps) : [],
+        keepers: game ? readKeepers(game, things.known ? things.traps : undefined) : [],
         creatures: things.creatures,
+        creaturesKnown: things.known,
+        gameVersion: text('Game version'),
     };
 }
 
-export function copyText(summary: Summary, options: { includePlayer: boolean; editedOutside: boolean }): string {
+export function copyText(summary: Summary, options: { includePlayer: boolean; editedOutside: boolean; damage?: string[] }): string {
     const show = (value: Maybe<string | number>): string => value === null ? 'not available' : String(value);
     const lines = [
         `Save: ${show(summary.saveName)}`,
+        `Game version: ${show(summary.gameVersion)}`,
         `Campaign: ${show(summary.campaign)}, level ${show(summary.level)}`,
         `Game turns played: ${show(summary.gameTurns)}`,
     ];
@@ -147,6 +154,7 @@ export function copyText(summary: Summary, options: { includePlayer: boolean; ed
         lines.push(`${keeper.label} keeper: gold ${show(keeper.gold)}, creatures ${show(keeper.creatures)}, `
             + `rooms ${show(keeper.rooms)}, traps ${show(keeper.traps)}, doors ${show(keeper.doors)}`);
     }
+    lines.push(...options.damage ?? []);
     if (options.editedOutside) {
         lines.push('Note: this save was edited outside the game.');
     }

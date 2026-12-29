@@ -3,11 +3,13 @@ import * as vscode from 'vscode';
 import type { CodeLinks } from '../codeLink/linkProvider';
 import { editable, goldEdits, healthEdit } from '../kfxs/edit';
 import type { Edit } from '../kfxs/edit';
-import { EditHistory } from '../kfxs/history';
-import { pathsTo } from '../kfxs/locate';
+import { EditHistory, packBackup, unpackBackup } from '../kfxs/history';
+import { pathsTo, withViewed } from '../kfxs/locate';
 import type { FieldPath } from '../kfxs/locate';
 import { SaveDocumentModel } from '../kfxs/model';
 import type { Tagged } from '../kfxs/names';
+import { onDiskChange, saveHistory } from '../kfxs/saving';
+import type { SaveFiles } from '../kfxs/saving';
 import { copyText } from '../kfxs/summary';
 import type { HostMessage, ViewMessage } from './messages';
 
@@ -15,19 +17,15 @@ const DEVELOPER_VIEW = 'keeperfx.saveViewer.developerView';
 const TREES: Readonly<Record<string, string>> = { Game: 'GAME', IntralevelData: 'ILVL' };
 
 class SaveDocument implements vscode.CustomDocument {
-    history: EditHistory;
     model: SaveDocumentModel;
     panel?: vscode.WebviewPanel;
     pendingReveal?: { treeId: string; path: FieldPath['path'] };
     ready = false;
+    /** The array elements last looked at, by the array's field name. */
+    readonly viewed = new Map<string, number>();
+    watcher?: vscode.Disposable;
 
-    constructor(readonly uri: vscode.Uri, bytes: Uint8Array, private readonly tagged?: Tagged) {
-        this.history = new EditHistory(bytes, tagged);
-        this.model = this.decode();
-    }
-
-    reset(bytes: Uint8Array): void {
-        this.history = new EditHistory(bytes, this.tagged);
+    constructor(readonly uri: vscode.Uri, readonly history: EditHistory, private readonly tagged?: Tagged) {
         this.model = this.decode();
     }
 
@@ -35,7 +33,17 @@ class SaveDocument implements vscode.CustomDocument {
         return new SaveDocumentModel(path.basename(this.uri.path), this.history.current(), this.tagged);
     }
 
-    dispose(): void {}
+    dispose(): void {
+        this.watcher?.dispose();
+    }
+}
+
+async function readIfThere(uri: vscode.Uri): Promise<Uint8Array | undefined> {
+    try {
+        return await vscode.workspace.fs.readFile(uri);
+    } catch {
+        return undefined;
+    }
 }
 
 /** The viewer and editor for KeeperFX save files (KFXS). */
@@ -63,13 +71,30 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
 
     async openCustomDocument(uri: vscode.Uri, openContext: vscode.CustomDocumentOpenContext): Promise<SaveDocument> {
         const tagged = await this.links.tagged();
-        const document = new SaveDocument(uri, await vscode.workspace.fs.readFile(uri), tagged);
-        if (openContext.backupId) {
-            document.history.restore(await vscode.workspace.fs.readFile(vscode.Uri.parse(openContext.backupId)));
-            document.model = document.decode();
-        }
+        const stored = openContext.backupId ? await readIfThere(vscode.Uri.parse(openContext.backupId)) : undefined;
+        const backup = stored && unpackBackup(stored);
+        const history = backup
+            ? new EditHistory(backup.current, tagged, backup.saved)
+            : new EditHistory(await vscode.workspace.fs.readFile(uri), tagged);
+        const document = new SaveDocument(uri, history, tagged);
+        document.watcher = this.watch(document);
         this.open.add(document);
         return document;
+    }
+
+    /** Follows the game rewriting an open save. */
+    private watch(document: SaveDocument): vscode.Disposable {
+        const watcher = vscode.workspace.createFileSystemWatcher(
+            new vscode.RelativePattern(vscode.Uri.joinPath(document.uri, '..'), path.basename(document.uri.path)));
+        const look = async (): Promise<void> => {
+            const disk = await readIfThere(document.uri);
+            if (disk && onDiskChange(document.history, disk)) {
+                await this.refresh(document);
+            }
+        };
+        watcher.onDidChange(look);
+        watcher.onDidCreate(look);
+        return watcher;
     }
 
     async resolveCustomEditor(document: SaveDocument, panel: vscode.WebviewPanel): Promise<void> {
@@ -127,6 +152,9 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
             case 'openAsText':
                 await this.openAsText(document.uri);
                 break;
+            case 'viewed':
+                document.viewed.set(message.name, message.index);
+                break;
             case 'setDeveloperView':
                 await this.context.globalState.update(DEVELOPER_VIEW, message.on);
                 break;
@@ -134,7 +162,11 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
                 const summary = document.model.view.summary;
                 if (summary) {
                     await vscode.env.clipboard.writeText(copyText(summary,
-                        { includePlayer: message.includePlayer, editedOutside: document.model.view.editedOutside }));
+                        {
+                        includePlayer: message.includePlayer,
+                        editedOutside: document.model.view.editedOutside,
+                        damage: document.model.view.damage,
+                    }));
                     void vscode.window.showInformationMessage('Copied. Paste it into your bug report.');
                 }
                 break;
@@ -148,14 +180,14 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
             case 'editGold': {
                 const keeper = document.model.view.summary?.keepers.find(candidate => candidate.index === message.keeper);
                 if (keeper && keeper.gold !== null && keeper.offmapGold !== null) {
-                    await this.editChecked(document, goldEdits(keeper.index, keeper.gold, keeper.offmapGold, Number(message.value || NaN)));
+                    await this.editChecked(document, goldEdits(keeper.index, keeper.gold, keeper.offmapGold, message.value));
                 }
                 break;
             }
             case 'editHealth': {
                 const creature = document.model.view.summary?.creatures.find(candidate => candidate.thing === message.thing);
                 if (creature && creature.maxHealth !== null) {
-                    await this.editChecked(document, healthEdit(creature.thing, creature.maxHealth, Number(message.value || NaN)));
+                    await this.editChecked(document, healthEdit(creature.thing, creature.maxHealth, message.value));
                 }
                 break;
             }
@@ -181,19 +213,22 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
             }
             this.warned = true;
         }
-        const { problem } = document.history.apply(edits);
-        if (problem) {
+        const { problem, before, after } = document.history.apply(edits);
+        if (!before || !after) {
             void vscode.window.showErrorMessage(`Not changed: ${problem}.`);
             await this.postState(document);
             return;
         }
+        const generation = document.history.generation;
+        const go = async (state: Uint8Array): Promise<void> => {
+            if (document.history.generation === generation) {
+                document.history.set(state);
+                await this.refresh(document);
+            }
+        };
+        // Tell VS Code first: the file has changed whether or not the view can be redrawn.
+        this.changes.fire({ document, label: 'Edit save value', undo: () => go(before), redo: () => go(after) });
         await this.refresh(document);
-        this.changes.fire({
-            document,
-            label: 'Edit save value',
-            undo: async () => { document.history.undo(); await this.refresh(document); },
-            redo: async () => { document.history.redo(); await this.refresh(document); },
-        });
     }
 
     private async refresh(document: SaveDocument): Promise<void> {
@@ -201,46 +236,55 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
         await this.postState(document);
     }
 
+    private files(uri: vscode.Uri): SaveFiles {
+        return {
+            read: () => readIfThere(uri),
+            write: async bytes => { await vscode.workspace.fs.writeFile(uri, bytes); },
+            writeBackup: async bytes => {
+                await vscode.workspace.fs.writeFile(uri.with({ path: `${uri.path}.bak` }), bytes);
+            },
+        };
+    }
+
     async saveCustomDocument(document: SaveDocument): Promise<void> {
-        const disk = await vscode.workspace.fs.readFile(document.uri);
-        if (document.history.changedOnDisk(disk)) {
-            const answer = await vscode.window.showWarningMessage(
-                'This save has changed on disk, probably because the game wrote it. It has not been overwritten.',
-                { modal: true }, 'Reload (drops your edits)', 'Save as');
-            if (answer === 'Reload (drops your edits)') {
-                await this.revertCustomDocument(document);
-                return;
-            }
-            const target = answer === 'Save as'
-                ? await vscode.window.showSaveDialog({ defaultUri: document.uri }) : undefined;
-            if (target) {
+        const keepBackup = vscode.workspace.getConfiguration('keeperfx.saveViewer').get('backup', true);
+        if (await saveHistory(document.history, this.files(document.uri), keepBackup) === 'saved') {
+            return;
+        }
+        const answer = await vscode.window.showWarningMessage(
+            'This save has changed on disk, probably because the game wrote it. It has not been overwritten.',
+            { modal: true }, 'Reload (drops your edits)', 'Save as');
+        if (answer === 'Reload (drops your edits)') {
+            await this.revertCustomDocument(document);
+            return;
+        }
+        if (answer === 'Save as') {
+            const suggested = document.uri.with({ path: document.uri.path.replace(/(\.[^./]*)?$/, '-edited$1') });
+            const target = await vscode.window.showSaveDialog({ defaultUri: suggested });
+            if (target && target.toString() === document.uri.toString()) {
+                void vscode.window.showErrorMessage('Choose another name: the file on disk is newer than your edits.');
+            } else if (target) {
                 await vscode.workspace.fs.writeFile(target, document.history.current());
             }
-            throw new vscode.CancellationError();
         }
-        if (vscode.workspace.getConfiguration('keeperfx.saveViewer').get('backup', true)) {
-            const backup = document.uri.with({ path: `${document.uri.path}.bak` });
-            try {
-                await vscode.workspace.fs.stat(backup);
-            } catch {
-                await vscode.workspace.fs.writeFile(backup, disk);
-            }
-        }
-        await vscode.workspace.fs.writeFile(document.uri, document.history.current());
-        document.history.markSaved();
+        throw new vscode.CancellationError();
     }
 
     async saveCustomDocumentAs(document: SaveDocument, destination: vscode.Uri): Promise<void> {
+        if (destination.toString() === document.uri.toString()) {
+            await this.saveCustomDocument(document);
+            return;
+        }
         await vscode.workspace.fs.writeFile(destination, document.history.current());
     }
 
     async revertCustomDocument(document: SaveDocument): Promise<void> {
-        document.reset(await vscode.workspace.fs.readFile(document.uri));
-        await this.postState(document);
+        document.history.reload(await vscode.workspace.fs.readFile(document.uri));
+        await this.refresh(document);
     }
 
     async backupCustomDocument(document: SaveDocument, context: vscode.CustomDocumentBackupContext): Promise<vscode.CustomDocumentBackup> {
-        await vscode.workspace.fs.writeFile(context.destination, document.history.current());
+        await vscode.workspace.fs.writeFile(context.destination, packBackup(document.history));
         return {
             id: context.destination.toString(),
             delete: () => { void vscode.workspace.fs.delete(context.destination).then(undefined, () => undefined); },
@@ -272,13 +316,13 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
         if (!chosen) {
             return;
         }
-        document.pendingReveal = { treeId: TREES[chosen.at.root], path: chosen.at.path };
+        document.pendingReveal = { treeId: TREES[chosen.at.root], path: withViewed(chosen.at.path, document.viewed) };
         document.panel?.reveal();
         this.sendReveal(document);
     }
 
     /** The value of a source field in an open save, for hovers. */
-    peek(struct: string, field: string): string | undefined {
+    peek(struct: string, field: string): { value: string; where: string } | undefined {
         const document = this.lastActive;
         const schema = document?.model.schema;
         if (!document || !schema) {
@@ -288,8 +332,11 @@ export class SaveViewerProvider implements vscode.CustomEditorProvider<SaveDocum
         if (!at) {
             return undefined;
         }
-        const nodes = document.model.children(TREES[at.root], at.path.slice(0, -1), 0, 1000).nodes;
-        return nodes.find(node => node.name === field)?.value;
+        const where = withViewed(at.path, document.viewed);
+        const nodes = document.model.children(TREES[at.root], where.slice(0, -1), 0, 1000).nodes;
+        const value = nodes.find(node => node.name === field)?.value;
+        return value === undefined ? undefined
+            : { value, where: where.map(part => typeof part === 'number' ? `[${part}]` : `.${part}`).join('').slice(1) };
     }
 
     private sendReveal(document: SaveDocument): void {

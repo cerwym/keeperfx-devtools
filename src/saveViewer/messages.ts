@@ -23,6 +23,7 @@ export type ViewMessage =
     | { type: 'ready' }
     | { type: 'children'; requestId: number; treeId: string; path: PathSeg[]; start: number; limit: number }
     | { type: 'openAsText' }
+    | { type: 'viewed'; name: string; index: number }
     | { type: 'setDeveloperView'; on: boolean }
     | { type: 'copySummary'; includePlayer: boolean }
     | { type: 'openCode'; struct: string; field: string; target: LinkTarget }

@@ -107,6 +107,12 @@ function packChunk(id: string, flags: number, raw: Uint8Array): Uint8Array {
     ]);
 }
 
+/** Text after the end of a string means the array holds more than one. */
+export function isPool(bytes: Uint8Array): boolean {
+    const end = bytes.indexOf(0);
+    return end >= 0 && bytes.subarray(end).some(byte => byte !== 0);
+}
+
 /** A copy of the file with the values changed. Untouched chunks are copied byte for byte. */
 export function applyEdits(file: Uint8Array, edits: Edit[], tagged?: Tagged): { file?: Uint8Array; problem?: string } {
     const check = editable(file);
@@ -128,7 +134,9 @@ export function applyEdits(file: Uint8Array, edits: Edit[], tagged?: Tagged): { 
 
     const changed = new Map<string, Uint8Array>();
     for (const edit of edits) {
-        const current = changed.get(edit.chunk) ?? data(edit.chunk)?.slice();
+        const original = data(edit.chunk);
+        // Buffer.slice is a view, so copy: an uncompressed chunk must not change the file it came from.
+        const current = changed.get(edit.chunk) ?? (original && new Uint8Array(original));
         if (!current) {
             return { problem: 'the save does not have that part' };
         }
@@ -140,6 +148,9 @@ export function applyEdits(file: Uint8Array, edits: Edit[], tagged?: Tagged): { 
         const value = checkValue(at.type, at.size, edit.value);
         if (!value.bytes) {
             return { problem: value.problem };
+        }
+        if (at.type === StoredType.Str && isPool(current.subarray(at.offset, at.offset + at.size))) {
+            return { problem: 'this holds several texts, so it can not be edited' };
         }
         const parent = edit.path.slice(0, -1);
         const domain = at.structName && at.fieldName
@@ -166,18 +177,22 @@ export function applyEdits(file: Uint8Array, edits: Edit[], tagged?: Tagged): { 
     return { file: new Uint8Array(Buffer.concat(parts)) };
 }
 
+const wholeNumber = (text: string): number => /^\d+$/.test(text.trim()) ? Number(text.trim()) : NaN;
+
 /** Total gold includes the gold in treasure rooms, so the off-map part moves by the same amount. */
-export function goldEdits(keeper: number, total: number, offmap: number, wanted: number): { edits?: Edit[]; problem?: string } {
+export function goldEdits(keeper: number, total: number, offmap: number, text: string): { edits?: Edit[]; problem?: string } {
     const inRooms = Math.max(0, total - offmap);
-    if (!Number.isInteger(wanted) || wanted < inRooms || wanted > MAX_GOLD) {
+    const wanted = wholeNumber(text);
+    if (!(wanted >= inRooms && wanted <= MAX_GOLD)) {
         return { problem: `use a whole number from ${inRooms} to ${MAX_GOLD}; ${inRooms} is in treasure rooms` };
     }
     const edit = (field: string, value: number): Edit => ({ chunk: 'GAME', path: ['dungeon', keeper, field], value: String(value) });
     return { edits: [edit('total_money_owned', wanted), edit('offmap_money_owned', offmap + wanted - total)] };
 }
 
-export function healthEdit(thing: number, maxHealth: number, wanted: number): { edits?: Edit[]; problem?: string } {
-    if (!Number.isInteger(wanted) || wanted < 1 || wanted > maxHealth) {
+export function healthEdit(thing: number, maxHealth: number, text: string): { edits?: Edit[]; problem?: string } {
+    const wanted = wholeNumber(text);
+    if (!(wanted >= 1 && wanted <= maxHealth)) {
         return { problem: `use a whole number from 1 to ${maxHealth}` };
     }
     return { edits: [{ chunk: 'GAME', path: ['things_data', thing, 'health'], value: String(wanted) }] };

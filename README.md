@@ -23,7 +23,8 @@ Open a KeeperFX save (`fx1g*.sav` opens in it by default; any other `.sav` throu
 **Editing**
 - Testers can change a keeper's gold and a creature's health. Gold can't go below what is in the treasure rooms.
 - **Developer view** can change any number, true/false value or text in the game and campaign data of a saved game.
-- The first overwrite keeps a `.bak` copy of the original. The setting `keeperfx.saveViewer.backup` turns this off.
+- Before overwriting a save the game wrote, a copy is kept as `.bak`. The setting `keeperfx.saveViewer.backup` turns this off.
+- If the game rewrites a save you have unsaved edits to, it is not overwritten.
 - An edited save is marked "edited outside the game" until the game saves it again.
 - The game may reject or crash on values it does not expect.
 

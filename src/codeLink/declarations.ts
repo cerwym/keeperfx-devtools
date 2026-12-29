@@ -63,17 +63,27 @@ function linesIn(body: Body, member: string): Declaration[] {
         .map(match => ({ path: body.file.path, line: lineAt(body.text, body.start + 1 + match.at) }));
 }
 
-/** x.val is declared where x is, unless x's type is written out in place, which is left at x. */
+/** The part of a body that is the braces of the member declared at a line's "} name;", if it was written that way. */
+function nestedIn(body: Body, member: string): Body[] {
+    const inner = body.text.slice(0, body.end);
+    const pattern = new RegExp(`\\}\\s*${member}\\s*(\\[[^\\]]*\\]\\s*)*;`, 'g');
+    pattern.lastIndex = body.start;
+    const found: Body[] = [];
+    for (let match = pattern.exec(inner); match; match = pattern.exec(inner)) {
+        found.push({ ...body, start: matching(body.text, match.index, -1), end: match.index });
+    }
+    return found;
+}
+
+/** x.val is val inside x's braces; when x has a named type, it is where x is. */
 function declarationsIn(found: Map<string, Body[]>, cType: string, field: string): Declaration[] {
-    const [first, ...rest] = field.replace(/^union:/, '').split('.');
-    return (found.get(cType) ?? []).flatMap(body => {
-        const lines = linesIn(body, first);
-        if (rest.length === 0 || lines.length === 0) {
-            return lines;
-        }
-        const nested = linesIn(body, rest[rest.length - 1]);
-        return nested.length > 0 ? nested : lines;
-    });
+    const parts = field.replace(/^union:/, '').split('.');
+    const within = (body: Body, [first, ...rest]: string[]): Declaration[] => {
+        const blocks = rest.length > 0 ? nestedIn(body, first) : [];
+        const deeper = blocks.flatMap(block => within(block, rest));
+        return deeper.length > 0 ? deeper : linesIn(body, first);
+    };
+    return (found.get(cType) ?? []).flatMap(body => within(body, parts));
 }
 
 export function findDeclarations(files: SourceFile[], cType: string, field: string): Declaration[] {

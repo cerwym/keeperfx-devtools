@@ -3,6 +3,7 @@ import type { Children, PathSeg, TreeNode } from '../../kfxs/record';
 import type { LinkTarget, ViewerState } from '../../saveViewer/messages';
 import type { Host } from './host';
 import { ValueInput } from './ValueInput';
+import { editorFor } from './editorFor';
 
 const PAGE = 100;
 
@@ -73,6 +74,10 @@ export function TreeView({ treeId, root, host, state, target: asked }: Props): R
             return;
         }
         expand(path);
+        const index = path[path.length - 1];
+        if (typeof index === 'number') {
+            host.send({ type: 'viewed', name: String(path[path.length - 2]), index });
+        }
         if (!cache.current.has(key)) {
             await loadMore(path);
         }
@@ -142,9 +147,19 @@ export function TreeView({ treeId, root, host, state, target: asked }: Props): R
                 </select>
             );
         }
-        const text = node.kind === 'string' ? JSON.parse(node.value) as string
-            : node.type === 'bool8' ? (node.value === 'true' ? '1' : '0') : node.value;
-        return <ValueInput value={text} onCommit={commit} />;
+        const editor = editorFor(node);
+        if (editor.kind === 'locked') {
+            return <span className="tree-value" title="This holds several texts, so it can not be edited">{node.value}</span>;
+        }
+        if (editor.kind === 'boolean') {
+            return (
+                <select value={editor.text} onChange={event => commit(event.target.value)}>
+                    <option value="0">false</option>
+                    <option value="1">true</option>
+                </select>
+            );
+        }
+        return <ValueInput value={editor.text} onCommit={commit} />;
     };
 
     const rows = (path: PathSeg[], depth: number): React.ReactNode => {
