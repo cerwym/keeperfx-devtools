@@ -1,53 +1,53 @@
 name: Release
 
+# Pushing a tag such as v0.1.0 publishes that version. See .github/RELEASING.md.
 on:
   push:
     tags:
       - 'v*'
 
+permissions:
+  contents: read
+
 jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
   release:
+    needs: checks
     runs-on: ubuntu-latest
     permissions:
-      contents: write
-    
+      contents: write # creates the GitHub release
+      id-token: write # signs in to the Marketplace (trusted publishing)
+
     steps:
     - uses: actions/checkout@v4
-    
+
     - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
-        node-version: '20.x'
+        node-version: '24.x'
         cache: 'npm'
-    
+
+    - name: Check the tag matches package.json
+      run: |
+        VERSION=$(node -p "require('./package.json').version")
+        if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+          echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $VERSION"
+          exit 1
+        fi
+
     - name: Install dependencies
       run: npm ci
-    
-    - name: Install vsce
-      run: npm install -g @vscode/vsce
-    
-    - name: Run type check
-      run: npm run check-types
-    
-    - name: Run linter
-      run: npm run lint
-    
-    - name: Build extension
-      run: npm run package
-    
+
     - name: Package extension
-      run: vsce package
-    
-    - name: Get version from tag
-      id: get_version
-      run: echo "VERSION=${GITHUB_REF#refs/tags/v}" >> $GITHUB_OUTPUT
-    
-    - name: Create Release
+      run: npx vsce package --out keeperfx-devtools.vsix
+
+    - name: Create GitHub release
       uses: softprops/action-gh-release@v2
       with:
-        files: '*.vsix'
+        files: keeperfx-devtools.vsix
         generate_release_notes: true
-        draft: false
-        prerelease: ${{ contains(github.ref, 'alpha') || contains(github.ref, 'beta') || contains(github.ref, 'rc') }}
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+    - name: Publish to the Visual Studio Marketplace
+      run: npx vsce publish --oidc --skip-duplicate --packagePath keeperfx-devtools.vsix
