@@ -12,6 +12,29 @@ Development tools extension for KeeperFX modding.
 - **Zoom controls**: Fit, 100%, 200%, 400%, and 800% zoom levels
 - **Pixel-perfect rendering**: Uses nearest-neighbor scaling to preserve sharp pixels
 
+### Save viewer and editor
+Open a KeeperFX save (`fx1g*.sav` opens in it by default; any other `.sav` through **Reopen Editor With...**).
+
+**For testers**
+1. Install the extension: in VS Code, Extensions view, **...**, **Install from VSIX...**, and pick the `.vsix` file.
+2. Open a save file. The Summary, Keepers and Creatures pages show what was in the game.
+3. **Copy for bug report** puts a short summary on the clipboard. The player name is left out unless you tick it.
+
+**Editing**
+- Testers can change a keeper's gold and a creature's health. Gold can't go below what is in the treasure rooms.
+- **Developer view** can change any number, true/false value or text in the game and campaign data of a saved game.
+- Before overwriting a save the game wrote, a copy is kept as `.bak`. The setting `keeperfx.saveViewer.backup` turns this off.
+- If the game rewrites a save you have unsaved edits to, it is not overwritten.
+- An edited save is marked "edited outside the game" until the game saves it again.
+- The game may reject or crash on values it does not expect.
+
+**Developer view and code links**
+With the game source open in the workspace:
+- click a field name for its declaration, **save table** for its table entry, or **uses** for its references;
+- in the source, hover a saved field and choose **Show in save**, or use the same command from the right-click menu.
+
+Reads save format major 1. A newer format is reported and not decoded. Field names containing a dot can't be typed into "Go to path".
+
 ## Requirements
 
 - A KeeperFX workspace containing `data/palette.dat` (768 bytes: 256 colors × RGB with 6-bit values)

@@ -13,3 +13,7 @@ vsc-extension-quickstart.md
 **/*.ts
 **/.vscode-test.*
 .local/
+docs/superpowers/**
+.superpowers/**
+.github/**
+scripts/**

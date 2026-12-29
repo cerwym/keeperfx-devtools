@@ -35,6 +35,9 @@ jobs:
     - name: Build extension
       run: npm run package
     
+    - name: Run save viewer tests
+      run: npm run test:kfxs
+
     - name: Run tests
       uses: coactions/setup-xvfb@v1
       with:

@@ -1,8 +1,8 @@
 {
   "name": "keeperfx-devtools",
   "displayName": "KeeperFX Developer Tools",
-  "description": "Development tools for KeeperFX modding (raw image viewer, and more)",
-  "version": "0.0.2",
+  "description": "Development tools for KeeperFX modding (raw image viewer, sprite viewer, UI editor, save viewer and editor)",
+  "version": "0.1.0",
   "publisher": "PeterLockett",
   "repository": {
     "type": "git",
@@ -21,7 +21,10 @@
   "activationEvents": [
     "onCustomEditor:keeperfx.rawImageViewer",
     "onCustomEditor:keeperfx.uiEditor",
-    "onCustomEditor:keeperfx.datViewer"
+    "onCustomEditor:keeperfx.datViewer",
+    "onCustomEditor:keeperfx.saveViewer",
+    "onCustomEditor:keeperfx.saveViewerAny",
+    "workspaceContains:src/kfx/save/core/schema/*.c"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -29,6 +32,11 @@
       {
         "command": "keeperfx.showLogs",
         "title": "Show Extension Logs",
+        "category": "KeeperFX DevTools"
+      },
+      {
+        "command": "keeperfx.showInSave",
+        "title": "Show in Save",
         "category": "KeeperFX DevTools"
       }
     ],
@@ -62,8 +70,62 @@
           }
         ],
         "priority": "option"
+      },
+      {
+        "viewType": "keeperfx.saveViewer",
+        "displayName": "KeeperFX Save Viewer",
+        "selector": [
+          {
+            "filenamePattern": "fx1g*.sav"
+          },
+          {
+            "filenamePattern": "fx1lastf.sav"
+          },
+          {
+            "filenamePattern": "*.cid"
+          },
+          {
+            "filenamePattern": "scr_*.dat"
+          },
+          {
+            "filenamePattern": "*.fxpkt"
+          },
+          {
+            "filenamePattern": "*.pck"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "keeperfx.saveViewerAny",
+        "displayName": "KeeperFX Save Viewer (any .sav)",
+        "selector": [
+          {
+            "filenamePattern": "*.sav"
+          }
+        ],
+        "priority": "option"
       }
-    ]
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "keeperfx.showInSave",
+          "when": "editorLangId == c || editorLangId == cpp",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "KeeperFX DevTools",
+      "properties": {
+        "keeperfx.saveViewer.backup": {
+          "type": "boolean",
+          "default": true,
+          "description": "Keep a .bak copy of a save before first overwriting it."
+        }
+      }
+    }
   },
   "scripts": {
     "vscode:prepublish": "npm run package",
@@ -78,6 +140,7 @@
     "check-types": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vscode-test",
+    "test:kfxs": "tsc -p . --outDir out && node scripts/test-kfxs.js",
     "deploy": "vsce publish"
   },
   "devDependencies": {
