@@ -42,3 +42,38 @@ export function withByte(data: Uint8Array, offset: number, value: number): Uint8
     copy[offset] = value;
     return copy;
 }
+
+export interface TestField {
+    name: string;
+    type: number;
+    dims?: number[];
+    sub?: string;
+    members?: { name: string; sub: string; raw: number }[];
+}
+
+function str(text: string): number[] {
+    return [text.length & 0xff, text.length >> 8, ...ascii(text)];
+}
+
+/** The bytes of a SCHM chunk for the given structs. */
+export function makeSchema(structs: { name: string; fields: TestField[] }[]): Uint8Array {
+    const bytes: number[] = [...u32(structs.length)];
+    for (const struct of structs) {
+        bytes.push(...str(struct.name), struct.fields.length & 0xff, struct.fields.length >> 8);
+        for (const field of struct.fields) {
+            const dims = field.dims ?? [];
+            bytes.push(...str(field.name), field.type, 3, dims.length);
+            for (const dim of dims) {
+                bytes.push(...u32(dim));
+            }
+            bytes.push(...str(field.sub ?? ''));
+            if (field.members) {
+                bytes.push(field.members.length & 0xff, field.members.length >> 8);
+                for (const member of field.members) {
+                    bytes.push(...str(member.name), ...str(member.sub), ...u32(member.raw));
+                }
+            }
+        }
+    }
+    return Uint8Array.from(bytes);
+}
