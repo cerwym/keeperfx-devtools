@@ -20,6 +20,12 @@ export interface TreeNode {
     note?: string;
 }
 
+export interface Location {
+    offset: number;
+    type: number;
+    size: number;
+}
+
 export interface Children {
     nodes: TreeNode[];
     total: number;
@@ -89,6 +95,55 @@ export class RecordReader {
             return this.children([...path, '\0member'], start, limit);
         }
         return { nodes: [], total: 0 };
+    }
+
+    /** Where a number or string field sits in the record; undefined for anything else. Never throws. */
+    locate(path: PathSeg[]): Location | undefined {
+        const last = path[path.length - 1];
+        try {
+            const ctx = this.resolve(path.slice(0, -1));
+            if (ctx.kind === 'struct') {
+                const index = ctx.def.fields.findIndex(field => field.name === last);
+                const field = ctx.def.fields[index];
+                const isString = field?.type === StoredType.Str && field.dims.length === 1;
+                if (!field || field.type === StoredType.Struct || field.type === StoredType.Union
+                    || (field.dims.length > 0 && !isString)) {
+                    return undefined;
+                }
+                return { offset: this.fieldOffsets(ctx.def, ctx.offset)[index], type: field.type, size: this.elemBytes(field) };
+            }
+            if (ctx.kind !== 'array' || ctx.field.type === StoredType.Struct || typeof last !== 'number'
+                || last < 0 || last >= ctx.count) {
+                return undefined;
+            }
+            const size = this.elemBytes(ctx.field);
+            return { offset: ctx.offset + last * size, type: ctx.field.type, size };
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** A numeric field's value, or undefined when the save has no such field. */
+    number(path: PathSeg[]): number | undefined {
+        const at = this.locate(path);
+        if (!at || at.type === StoredType.Str) {
+            return undefined;
+        }
+        try {
+            return Number(this.readScalar(at.type, at.offset));
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** The number of elements of an array, 0 when there is no such array. */
+    length(path: PathSeg[]): number {
+        try {
+            const ctx = this.resolve(path);
+            return ctx.kind === 'array' ? ctx.count : 0;
+        } catch {
+            return 0;
+        }
     }
 
     // ---- sizes -----------------------------------------------------------------------------------------

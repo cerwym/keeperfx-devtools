@@ -6,6 +6,8 @@ import { parseLegacySave } from './legacy';
 import type { LegacyInfo } from './legacy';
 import { DOMAIN_LABELS, makeNameResolver } from './names';
 import { RecordReader } from './record';
+import { buildSummary } from './summary';
+import type { Summary } from './summary';
 import type { Children, NameResolver, PathSeg, TreeNode } from './record';
 import { parseSchema, StoredType, TYPE_NAMES } from './schema';
 import type { Schema } from './schema';
@@ -70,6 +72,7 @@ export interface ViewModel {
     lua?: LuaInfo;
     schema?: SchemaStruct[];
     legacy?: LegacyInfo;
+    summary?: Summary;
     sprites?: SpriteTable[];
     campaignData?: LuaInfo;
     /** The extension has written this file since the game last did. */
@@ -296,6 +299,12 @@ export class SaveDocumentModel {
             } catch (error) {
                 view.problems.push(`${id}: ${(error as Error).message}`);
             }
+        }
+
+        const game = this.readers.get('GAME');
+        if (game) {
+            view.summary = buildSummary(game, view.meta,
+                (view.names ?? []).map(section => ({ domain: section.domain, names: section.names })));
         }
 
         const records = data.get('RECS');
