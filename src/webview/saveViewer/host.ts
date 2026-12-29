@@ -24,7 +24,7 @@ export class Host {
                 onState(message.state);
             } else if (message.type === 'reveal') {
                 onReveal({ treeId: message.treeId, path: message.path });
-            } else {
+            } else if (typeof message === 'object' && message !== null && 'requestId' in message && typeof message.requestId === 'number') {
                 this.pending.get(message.requestId)?.(message.result);
                 this.pending.delete(message.requestId);
             }
