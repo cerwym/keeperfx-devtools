@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { Children, PathSeg, TreeNode } from '../../kfxs/record';
+import type { LinkTarget, ViewerState } from '../../saveViewer/messages';
 import type { Host } from './host';
+import { ValueInput } from './ValueInput';
 
 const PAGE = 100;
 
@@ -24,7 +26,20 @@ function hasChildren(node: TreeNode): boolean {
     return node.kind === 'struct' || node.kind === 'array' || (node.kind === 'union' && (node.childCount ?? 0) > 0);
 }
 
-export function TreeView({ treeId, root, host }: { treeId: string; root: TreeNode; host: Host }): React.ReactElement {
+const LINKS: [LinkTarget, string][] = [['table', 'save table'], ['uses', 'uses']];
+
+interface Props {
+    treeId: string;
+    root: TreeNode;
+    host: Host;
+    state: ViewerState;
+    /** A path to open and select; a new object each time it is asked for. */
+    target?: { path: PathSeg[] };
+}
+
+export function TreeView({ treeId, root, host, state, target: asked }: Props): React.ReactElement {
+    const linkable = new Set(state.linkable);
+    const editableTree = !state.readOnly && (treeId === 'GAME' || treeId === 'ILVL');
     const cache = useRef(new Map<string, Loaded>());
     const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set([keyOf([])]));
     const [, refresh] = useState(0);
@@ -63,8 +78,16 @@ export function TreeView({ treeId, root, host }: { treeId: string; root: TreeNod
         }
     };
 
-    const jump = async (): Promise<void> => {
-        const target = parsePath(goTo);
+    /** After an edit, fetches again what was already on screen. */
+    const reload = async (): Promise<void> => {
+        for (const [key, loaded] of [...cache.current]) {
+            const result = await host.children(treeId, JSON.parse(key) as PathSeg[], 0, loaded.nodes.length);
+            cache.current.set(key, { total: result.total, nodes: result.nodes });
+        }
+        refresh(count => count + 1);
+    };
+
+    const jump = async (target: PathSeg[]): Promise<void> => {
         setMessage('');
         for (let depth = 0; depth < target.length; depth++) {
             const path = target.slice(0, depth);
@@ -82,6 +105,46 @@ export function TreeView({ treeId, root, host }: { treeId: string; root: TreeNod
         }
         setSelected(keyOf(target));
         window.setTimeout(() => document.getElementById(keyOf(target))?.scrollIntoView({ block: 'center' }), 0);
+    };
+
+    const open = (node: TreeNode, target: LinkTarget): void => {
+        host.send({ type: 'openCode', struct: node.owner!, field: node.name, target });
+    };
+
+    const name = (node: TreeNode): React.ReactNode => {
+        if (!node.owner) {
+            return <span className="tree-name">{node.name}</span>;
+        }
+        if (linkable.has(`${node.owner}.${node.name}`)) {
+            return <button className="link tree-name" title="Open the declaration" onClick={() => open(node, 'declaration')}>{node.name}</button>;
+        }
+        const why = state.linkable ? 'Not in the save tables of the open source' : 'No game source in the workspace';
+        return <span className="tree-name" title={why}>{node.name}</span>;
+    };
+
+    const links = (node: TreeNode): React.ReactNode => node.owner && linkable.has(`${node.owner}.${node.name}`)
+        && LINKS.map(([target, label]) => <button key={target} className="link side" onClick={() => open(node, target)}>{label}</button>);
+
+    const value = (node: TreeNode): React.ReactNode => {
+        if (node.value === undefined) {
+            return null;
+        }
+        if (!editableTree || (node.kind !== 'scalar' && node.kind !== 'string')) {
+            return <span className="tree-value">{node.value}</span>;
+        }
+        const commit = (next: string): void => host.send({ type: 'edit', chunk: treeId as 'GAME' | 'ILVL', path: node.path, value: next });
+        const names = state.model.names?.find(section => section.domain === node.domain)?.names;
+        if (names) {
+            return (
+                <select value={node.value} onChange={event => commit(event.target.value)}>
+                    {!names[Number(node.value)] && <option value={node.value}>{node.value}</option>}
+                    {names.map((entry, index) => <option key={index} value={index}>{index} {entry}</option>)}
+                </select>
+            );
+        }
+        const text = node.kind === 'string' ? JSON.parse(node.value) as string
+            : node.type === 'bool8' ? (node.value === 'true' ? '1' : '0') : node.value;
+        return <ValueInput value={text} onCommit={commit} />;
     };
 
     const rows = (path: PathSeg[], depth: number): React.ReactNode => {
@@ -102,11 +165,12 @@ export function TreeView({ treeId, root, host }: { treeId: string; root: TreeNod
                                 <span className="tree-toggle" onClick={openable ? () => void toggle(node.path) : undefined}>
                                     {openable ? (isOpen ? '▾' : '▸') : ' '}
                                 </span>
-                                <span className="tree-name">{node.name}</span>
+                                {name(node)}
                                 <span className="tree-type">{node.type}</span>
-                                {node.value !== undefined && <span className="tree-value">{node.value}</span>}
+                                {value(node)}
                                 {node.note && <span className="tree-note-name">{node.note}</span>}
                                 {openable && node.kind !== 'union' && <span className="tree-count">{node.childCount}</span>}
+                                {links(node)}
                             </div>
                             {openable && isOpen && rows(node.path, depth + 1)}
                         </div>
@@ -124,8 +188,17 @@ export function TreeView({ treeId, root, host }: { treeId: string; root: TreeNod
     };
 
     useEffect(() => {
-        void loadMore([]);
-    }, [treeId]);
+        const first = async (): Promise<void> => {
+            await (cache.current.size === 0 ? loadMore([]) : reload());
+        };
+        void first();
+    }, [treeId, state.model]);
+
+    useEffect(() => {
+        if (asked) {
+            void jump(asked.path);
+        }
+    }, [asked]);
 
     return (
         <div className="tree">
@@ -135,9 +208,9 @@ export function TreeView({ treeId, root, host }: { treeId: string; root: TreeNod
                     placeholder="Go to path, e.g. dungeon[1].total_money"
                     value={goTo}
                     onChange={event => setGoTo(event.target.value)}
-                    onKeyDown={event => { if (event.key === 'Enter') { void jump(); } }}
+                    onKeyDown={event => { if (event.key === 'Enter') { void jump(parsePath(goTo)); } }}
                 />
-                <button onClick={() => void jump()}>Go</button>
+                <button onClick={() => void jump(parsePath(goTo))}>Go</button>
                 {message && <span className="tree-message">{message}</span>}
             </div>
             <div className="tree-root">{root.name}</div>

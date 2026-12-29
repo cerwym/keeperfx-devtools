@@ -64,14 +64,37 @@ async function main() {
 		},
 	});
 
+	// Build webview bundle (for the save viewer)
+	const saveViewerCtx = await esbuild.context({
+		entryPoints: ['src/webview/saveViewer/index.tsx'],
+		bundle: true,
+		format: 'iife',
+		minify: production,
+		sourcemap: !production,
+		sourcesContent: false,
+		platform: 'browser',
+		outfile: 'dist/saveViewer.js',
+		logLevel: 'silent',
+		plugins: [
+			esbuildProblemMatcherPlugin,
+		],
+		loader: {
+			'.tsx': 'tsx',
+			'.ts': 'ts',
+		},
+	});
+
 	if (watch) {
 		await extensionCtx.watch();
 		await webviewCtx.watch();
+		await saveViewerCtx.watch();
 	} else {
 		await extensionCtx.rebuild();
 		await webviewCtx.rebuild();
+		await saveViewerCtx.rebuild();
 		await extensionCtx.dispose();
 		await webviewCtx.dispose();
+		await saveViewerCtx.dispose();
 	}
 }
 

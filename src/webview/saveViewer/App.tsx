@@ -1,6 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import type { ViewModel } from '../../kfxs/model';
-import type { Host } from './host';
+import type { PathSeg } from '../../kfxs/record';
+import type { ViewerState } from '../../saveViewer/messages';
+import type { Host, Reveal } from './host';
+import { TesterView } from './TesterView';
 import { TreeView } from './TreeView';
 
 const MAX_CONFIG_ROWS = 1000;
@@ -44,19 +47,33 @@ function Overview({ model }: { model: ViewModel }): React.ReactElement {
     );
 }
 
-function State({ model, host }: { model: ViewModel; host: Host }): React.ReactElement {
-    const [treeId, setTreeId] = useState(model.trees[0]?.id);
-    const tree = model.trees.find(candidate => candidate.id === treeId) ?? model.trees[0];
+interface StateProps {
+    state: ViewerState;
+    host: Host;
+    target?: Reveal;
+}
+
+function State({ state, host, target }: StateProps): React.ReactElement {
+    const trees = state.model.trees;
+    const [treeId, setTreeId] = useState(target?.treeId ?? trees[0]?.id);
+    useEffect(() => {
+        if (target) {
+            setTreeId(target.treeId);
+        }
+    }, [target]);
+    const tree = trees.find(candidate => candidate.id === treeId) ?? trees[0];
     return (
         <div>
+            {state.readOnly && <p className="note">{state.readOnly}</p>}
             <div className="subtabs">
-                {model.trees.map(candidate => (
+                {trees.map(candidate => (
                     <button key={candidate.id} className={candidate.id === tree.id ? 'active' : ''} onClick={() => setTreeId(candidate.id)}>
                         {candidate.label}
                     </button>
                 ))}
             </div>
-            <TreeView key={tree.id} treeId={tree.id} root={tree.root} host={host} />
+            <TreeView key={tree.id} treeId={tree.id} root={tree.root} host={host} state={state}
+                target={target?.treeId === tree.id ? target : undefined} />
         </div>
     );
 }
@@ -128,16 +145,55 @@ function Lua({ model }: { model: ViewModel }): React.ReactElement {
     );
 }
 
-function Schema({ model }: { model: ViewModel }): React.ReactElement {
+function Sprites({ model }: { model: ViewModel }): React.ReactElement {
+    return (
+        <table className="grid">
+            <thead><tr><th>Table</th><th>Name</th><th>First frame</th><th>First person</th><th>Frames</th></tr></thead>
+            <tbody>
+                {(model.sprites ?? []).flatMap(table => table.entries.map(entry => (
+                    <tr key={`${table.table}:${entry.name}`}>
+                        <td>{table.table === 1 ? 'animation' : table.table === 2 ? 'icon' : table.table}</td>
+                        <td>{entry.name}</td><td className="num">{entry.first}</td>
+                        <td className="num">{entry.fpFirst}</td><td className="num">{entry.frames}</td>
+                    </tr>
+                )))}
+            </tbody>
+        </table>
+    );
+}
+
+function CampaignData({ model }: { model: ViewModel }): React.ReactElement {
+    return (
+        <div>
+            <p>{model.campaignData?.size.toLocaleString()} bytes of campaign script data.</p>
+            <pre>{model.campaignData?.hex}</pre>
+            <pre>{model.campaignData?.strings.join('\n')}</pre>
+        </div>
+    );
+}
+
+function Schema({ state, host }: { state: ViewerState; host: Host }): React.ReactElement {
     const [filter, setFilter] = useState('');
-    const structs = (model.schema ?? []).filter(struct => struct.name.toLowerCase().includes(filter.toLowerCase()));
+    const linkable = new Set(state.linkable);
+    const structs = (state.model.schema ?? []).filter(struct => struct.name.toLowerCase().includes(filter.toLowerCase()));
     return (
         <div>
             <input placeholder="Filter structs" value={filter} onChange={event => setFilter(event.target.value)} />
             {structs.map(struct => (
                 <details key={struct.name}>
                     <summary>{struct.name} ({struct.fields.length})</summary>
-                    <pre>{struct.fields.join('\n')}</pre>
+                    {struct.fields.map(line => {
+                        const field = line.slice(0, line.indexOf(': '));
+                        const open = (target: 'declaration' | 'table' | 'uses') => () =>
+                            host.send({ type: 'openCode', struct: struct.name, field, target });
+                        return linkable.has(`${struct.name}.${field}`) ? (
+                            <div key={field} className="schema-row">
+                                <button className="link" onClick={open('declaration')}>{line}</button>
+                                <button className="link side" onClick={open('table')}>save table</button>
+                                <button className="link side" onClick={open('uses')}>uses</button>
+                            </div>
+                        ) : <div key={field} className="schema-row">{line}</div>;
+                    })}
                 </details>
             ))}
         </div>
@@ -160,7 +216,7 @@ function Legacy({ model, host }: { model: ViewModel; host: Host }): React.ReactE
                     <tr><th>Game version</th><td>{legacy?.version}</td></tr>
                 </tbody>
             </table>
-            <button onClick={() => host.openAsText()}>Open as text or hex</button>
+            <button onClick={() => host.send({ type: 'openAsText' })}>Open as text or hex</button>
         </div>
     );
 }
@@ -170,45 +226,82 @@ function NotASave({ model, host }: { model: ViewModel; host: Host }): React.Reac
         <div>
             <Problems problems={model.problems} />
             <p>{model.fileName} can be opened as text or hex instead.</p>
-            <button onClick={() => host.openAsText()}>Open as text or hex</button>
+            <button onClick={() => host.send({ type: 'openAsText' })}>Open as text or hex</button>
         </div>
     );
 }
 
 export function App({ host }: { host: Host }): React.ReactElement {
-    const [model, setModel] = useState<ViewModel | undefined>();
+    const [state, setState] = useState<ViewerState | undefined>();
+    const [developer, setDeveloper] = useState(false);
     const [tab, setTab] = useState('overview');
-    useEffect(() => host.start(setModel), [host]);
-    if (!model) {
+    const [target, setTarget] = useState<Reveal | undefined>();
+    /** The array elements last looked at, so that a link from code lands on the same one. */
+    const viewed = useRef(new Map<string, number>());
+
+    useEffect(() => host.start(
+        next => {
+            setState(next);
+            setDeveloper(current => current || next.developerView);
+        },
+        reveal => {
+            const path = reveal.path.map((segment, index) => typeof segment === 'number'
+                ? viewed.current.get(String(reveal.path[index - 1])) ?? segment : segment);
+            setDeveloper(true);
+            setTab('state');
+            setTarget({ treeId: reveal.treeId, path });
+        }), [host]);
+
+    if (!state) {
         return <div className="loading">Reading the file...</div>;
     }
+    const model = state.model;
     if (model.kind === 'legacy') {
         return <Legacy model={model} host={host} />;
     }
     if (model.kind === 'unknown') {
         return <NotASave model={model} host={host} />;
     }
+    const showAll = (path: PathSeg[]): void => {
+        viewed.current.set(String(path[0]), Number(path[1]));
+        setDeveloper(true);
+        setTab('state');
+        setTarget({ treeId: 'GAME', path });
+    };
+    const toggle = (on: boolean): void => {
+        setDeveloper(on);
+        host.send({ type: 'setDeveloperView', on });
+    };
     const tabs: { id: string; label: string; show: boolean; body: React.ReactElement }[] = [
         { id: 'overview', label: 'Overview', show: true, body: <Overview model={model} /> },
-        { id: 'state', label: 'State', show: model.trees.length > 0, body: <State model={model} host={host} /> },
+        { id: 'state', label: 'State', show: model.trees.length > 0, body: <State state={state} host={host} target={target} /> },
         { id: 'records', label: 'Records', show: model.records !== undefined, body: <Records model={model} /> },
         { id: 'config', label: 'Config', show: model.config !== undefined, body: <Config model={model} /> },
         { id: 'names', label: 'Names', show: model.names !== undefined, body: <Names model={model} /> },
         { id: 'lua', label: 'Lua', show: model.lua !== undefined, body: <Lua model={model} /> },
-        { id: 'schema', label: 'Schema', show: model.schema !== undefined, body: <Schema model={model} /> },
+        { id: 'sprites', label: 'Sprites', show: model.sprites !== undefined, body: <Sprites model={model} /> },
+        { id: 'campaign', label: 'Campaign data', show: model.campaignData !== undefined, body: <CampaignData model={model} /> },
+        { id: 'schema', label: 'Schema', show: model.schema !== undefined, body: <Schema state={state} host={host} /> },
     ];
     const visible = tabs.filter(candidate => candidate.show);
     const current = visible.find(candidate => candidate.id === tab) ?? visible[0];
     return (
         <div className="viewer">
-            <div className="tabs">
-                {visible.map(candidate => (
-                    <button key={candidate.id} className={candidate.id === current.id ? 'active' : ''} onClick={() => setTab(candidate.id)}>
-                        {candidate.label}
-                    </button>
-                ))}
-            </div>
-            <div className="tab-body">{current.body}</div>
+            <label className="developer-switch">
+                <input type="checkbox" checked={developer} onChange={event => toggle(event.target.checked)} /> Developer view
+            </label>
+            {developer ? (
+                <>
+                    <div className="tabs">
+                        {visible.map(candidate => (
+                            <button key={candidate.id} className={candidate.id === current.id ? 'active' : ''} onClick={() => setTab(candidate.id)}>
+                                {candidate.label}
+                            </button>
+                        ))}
+                    </div>
+                    <div className="tab-body">{current.body}</div>
+                </>
+            ) : <TesterView state={state} host={host} showAll={showAll} />}
         </div>
     );
 }

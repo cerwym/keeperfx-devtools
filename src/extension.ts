@@ -2,6 +2,8 @@ import * as vscode from 'vscode';
 import { RawImageEditorProvider } from './rawImageEditor';
 import { UIEditorProvider } from './uiEditor/UIEditorProvider';
 import { DatViewerProvider } from './datViewer';
+import { SaveViewerProvider } from './saveViewer/SaveViewerProvider';
+import { CodeLinks, registerShowInSave } from './codeLink/linkProvider';
 
 // Global output channel for extension logs
 export let outputChannel: vscode.OutputChannel;
@@ -42,6 +44,11 @@ export function activate(context: vscode.ExtensionContext) {
 			supportsMultipleEditorsPerDocument: false
 		}
 	);
+
+	// Register the save viewer and its links to the game source
+	const codeLinks = new CodeLinks();
+	const saveViewer = SaveViewerProvider.register(context, codeLinks);
+	context.subscriptions.push(codeLinks, saveViewer.disposable, registerShowInSave(codeLinks, saveViewer.provider));
 
 	// Register command to open JSON source in split view
 	const openSourceCommand = vscode.commands.registerCommand(

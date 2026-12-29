@@ -70,3 +70,15 @@ summary { cursor: pointer; }
 .tree-value { color: var(--vscode-debugTokenExpression-number, var(--vscode-foreground)); }
 .tree-note-name { color: var(--vscode-textLink-foreground); }
 .tree-more { padding: 2px 0; }
+
+.developer-switch { float: right; margin: 4px 8px; }
+.viewer button.link { background: none; border: none; padding: 0; color: var(--vscode-textLink-foreground); cursor: pointer; text-align: left; }
+.viewer button.link.side { font-size: 0.85em; margin-left: 8px; opacity: 0.8; }
+.cards { display: flex; flex-wrap: wrap; gap: 12px; }
+.card { border: 1px solid var(--vscode-panel-border); border-radius: 4px; padding: 0 12px 12px; min-width: 180px; }
+.ok { color: var(--vscode-testing-iconPassed); }
+.warning { color: var(--vscode-editorWarning-foreground); }
+.note, .missing, .of, .count { color: var(--vscode-descriptionForeground); margin-left: 4px; }
+.value-input { font-family: var(--vscode-editor-font-family); }
+.sortable { cursor: pointer; }
+.schema-row { font-family: var(--vscode-editor-font-family); margin-left: 16px; }
