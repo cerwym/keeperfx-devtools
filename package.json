@@ -78,6 +78,7 @@
     "check-types": "tsc --noEmit",
     "lint": "eslint src",
     "test": "vscode-test",
+    "test:kfxs": "tsc -p . --outDir out && node scripts/test-kfxs.js",
     "deploy": "vsce publish"
   },
   "devDependencies": {
