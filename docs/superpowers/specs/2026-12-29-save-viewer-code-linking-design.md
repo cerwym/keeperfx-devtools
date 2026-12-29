@@ -9,9 +9,17 @@ Builds on `2026-10-19-kfxs-save-viewer-design.md` (the "October design"). That d
 
 Open a KeeperFX save in VS Code, browse what is in it, and move between a saved value and the game code behind it, mainly to debug save and load problems. The extension has not kept up with the game's new save system.
 
+## Who it is for
+
+- **Testers**, who do not program: they need to see what was in a game and pass that on in a bug report, without the game's source.
+- **Developers**, who need every field and the way to the code.
+
+One viewer serves both: friendly by default, everything one switch away.
+
 ## Goals
 
 - The read-only viewer of the October design.
+- A tester can answer "what was going on in this game?" without knowing any field or struct names.
 - From a field in the save, open its declaration, its save table line, or its uses.
 - From a saved field in the source, show it in an open save with its value.
 - Links follow whatever is checked out in the open workspace.
@@ -26,6 +34,29 @@ Open a KeeperFX save in VS Code, browse what is in it, and move between a saved 
 
 - A link that goes to the wrong place. When a field can't be matched, say so.
 - A viewer that needs the game repo, a compiler or a C/C++ extension just to open a save.
+
+## Tester view
+
+This is what opens by default. It uses plain words only: no struct names, chunk ids or raw indices.
+
+| Page | Shows |
+|---|---|
+| Summary | Save name, campaign, level, player, game version, time played in game turns, and whether the file is intact |
+| Keepers | One card per keeper: gold, number of creatures, rooms, traps and doors |
+| Creatures | A table of the creatures: kind, owner, level, health, position. Sort, filter and search |
+
+- **Friendly names:** code names from the save are made readable (`BILE_DEMON` shows as "Bile Demon"). Real in-game translations are not looked up.
+- **Damage:** explained in a sentence, for example "The campaign progress part of this save is damaged; the rest can be read", never a checksum error alone.
+- **Copy for bug report:** a button that copies the summary and keeper totals as plain text. It includes the player name only if the tester ticks it.
+- **Old saves:** say that the save is from before the new format, and show what can be read.
+
+**Developer view** is a switch in the corner, remembered between sessions. It adds the State, Schema, Config, Names, Lua and chunk tabs and the code links. A creature or keeper has "Show all fields", which switches to the developer view at that record.
+
+The tester view reads fields by name. If a game version renames or removes one, that column or figure shows "not available" and the rest works. New fields do not appear in the tester view without an extension update; they always appear in the developer view.
+
+## Name domains from the source
+
+Replaces the fixed list of section 4a of the October design when game source is open: the `.name_domain` entries of the save tables say which fields are config indices. The built-in list is used otherwise. A new kind of config table still needs an update.
 
 ## Approaches to linking
 
@@ -78,6 +109,7 @@ The format has moved on (game repo `src/kfx/save/FORMAT.txt`, the source of trut
 
 The October layout stands, plus:
 
+- `src/kfxs/summary.ts`: builds the tester view's figures from the decoded save. No `vscode` import.
 - `src/codeLink/saveTables.ts`: parses the table files into struct, field, aliases, file and line. No `vscode` import.
 - `src/codeLink/declarations.ts`: finds struct bodies and field lines. No `vscode` import.
 - `src/codeLink/linkProvider.ts`: the VS Code side (open, hover, command, file watching).
@@ -92,6 +124,8 @@ As in the October design and its plan: TypeScript, no native dependencies, Node 
 
 - Table and declaration parsing: unit tests on small excerpts of the game's source kept as fixtures, including aliases, unions, dotted names, typedef and conditional definitions.
 - A check, skipped when no game checkout is given, that reports the match rate of a fixture save against it.
+- The tester view's figures are tested against known values of the fixture saves; a missing field gives "not available", not a failure.
+- Someone who does not program tries the tester view before release.
 - The October fixtures predate `SPRN`, `CILD` and `.cid` as `ILVL`. A current save with mod sprites is wanted as a fixture; synthetic files cover these until then.
 - Hover, commands and navigation are checked by hand in VS Code.
 
@@ -101,4 +135,4 @@ The parsing method, the wording of messages, the look of the link buttons, and h
 
 ## Delivery order
 
-Viewer first, then save to code, then code to save, so each step is usable. The October plan is to be revised for the format changes and extended with the linking.
+Viewer with the tester view first, then the developer view's links from save to code, then code to save, so each step is usable. The October plan is to be revised for the format changes and extended with the linking.
