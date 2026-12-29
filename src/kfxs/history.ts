@@ -1,5 +1,6 @@
 import { applyEdits } from './edit';
 import type { Edit } from './edit';
+import type { Tagged } from './names';
 
 const same = (a: Uint8Array, b: Uint8Array): boolean => Buffer.from(a).equals(Buffer.from(b));
 
@@ -9,7 +10,7 @@ export class EditHistory {
     private at = 0;
     private saved: Uint8Array;
 
-    constructor(original: Uint8Array) {
+    constructor(original: Uint8Array, private readonly tagged?: Tagged) {
         this.states = [original];
         this.saved = original;
     }
@@ -23,13 +24,19 @@ export class EditHistory {
     }
 
     apply(edits: Edit[]): { problem?: string } {
-        const result = applyEdits(this.current(), edits);
+        const result = applyEdits(this.current(), edits, this.tagged);
         if (!result.file) {
             return { problem: result.problem };
         }
         this.states = [...this.states.slice(0, this.at + 1), result.file];
         this.at++;
         return {};
+    }
+
+    /** Puts back unsaved work from a backup. */
+    restore(state: Uint8Array): void {
+        this.states = [...this.states.slice(0, this.at + 1), state];
+        this.at++;
     }
 
     undo(): void {

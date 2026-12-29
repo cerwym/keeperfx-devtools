@@ -50,3 +50,11 @@ test('the domains in a real file are the ones the extension knows', () => {
         assert.ok(known.has(table.domain), `domain ${table.domain}`);
     }
 });
+
+test('a tag list read from the game source replaces the built-in one', () => {
+    const tables = [{ domain: 6, names: ['', 'HASTE'] }];
+    const tagged = new Map([['Mod.spell_slot', 6]]);
+    const sibling = (): undefined => undefined;
+    assert.equal(makeNameResolver(tables, tagged)('Mod', 'spell_slot', 1, sibling), 'HASTE');
+    assert.equal(makeNameResolver(tables)('Mod', 'spell_slot', 1, sibling), undefined);
+});

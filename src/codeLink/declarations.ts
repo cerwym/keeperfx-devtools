@@ -65,7 +65,7 @@ function linesIn(body: Body, member: string): Declaration[] {
 
 /** x.val is declared where x is, unless x's type is written out in place, which is left at x. */
 function declarationsIn(found: Map<string, Body[]>, cType: string, field: string): Declaration[] {
-    const [first, ...rest] = field.split('.');
+    const [first, ...rest] = field.replace(/^union:/, '').split('.');
     return (found.get(cType) ?? []).flatMap(body => {
         const lines = linesIn(body, first);
         if (rest.length === 0 || lines.length === 0) {

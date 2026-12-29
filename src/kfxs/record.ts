@@ -1,3 +1,5 @@
+import { domainOf } from './names';
+import type { Tagged } from './names';
 import { cString } from './bytes';
 import { StoredType, TYPE_NAMES, TYPE_SIZE } from './schema';
 import type { FieldDef, Schema, StructDef } from './schema';
@@ -18,6 +20,10 @@ export interface TreeNode {
     childCount?: number;
     /** What the value means, for example the config name an index points at. */
     note?: string;
+    /** For a struct's field, the struct it belongs to. */
+    owner?: string;
+    /** The config table the value indexes. */
+    domain?: number;
 }
 
 export interface Location {
@@ -58,7 +64,7 @@ export class RecordReader {
     private readonly offsetCache = new Map<string, number[]>();
     private readonly elementCache = new Map<string, number[]>();
 
-    constructor(schema: Schema, data: Uint8Array, rootName: string, resolver?: NameResolver) {
+    constructor(schema: Schema, data: Uint8Array, rootName: string, resolver?: NameResolver, private readonly tagged?: Tagged) {
         this.schema = schema;
         this.data = data;
         this.view = new DataView(data.buffer, data.byteOffset, data.byteLength);
@@ -387,7 +393,7 @@ export class RecordReader {
 
     private fieldNode(ctx: StructCtx, path: PathSeg[], index: number, offset: number): TreeNode {
         const field = ctx.def.fields[index];
-        const base = { path: [...path, field.name], name: field.name, type: this.typeLabel(field) };
+        const base = { path: [...path, field.name], name: field.name, type: this.typeLabel(field), owner: ctx.def.name };
         if (field.type === StoredType.Union) {
             return this.unionNode(base, { kind: 'union', field, offset });
         }
@@ -413,11 +419,12 @@ export class RecordReader {
                 return typeof value === 'number' ? value : undefined;
             };
             node.note = this.resolver(ctx.def.name, field.name, raw, sibling);
+            node.domain = domainOf(ctx.def.name, field.name, sibling, this.tagged);
         }
         return node;
     }
 
-    private unionNode(base: { path: PathSeg[]; name: string; type: string }, ctx: UnionCtx): TreeNode {
+    private unionNode(base: { path: PathSeg[]; name: string; type: string; owner: string }, ctx: UnionCtx): TreeNode {
         const member = this.unionMember(ctx);
         if (!member) {
             return { ...base, kind: 'union', value: '(none)', childCount: 0 };

@@ -9,6 +9,8 @@ export interface Keeper {
     index: number;
     label: string;
     gold: Maybe<number>;
+    /** The part of the gold that is not in treasure rooms. */
+    offmapGold: Maybe<number>;
     creatures: Maybe<number>;
     rooms: Maybe<number>;
     traps: Maybe<number>;
@@ -103,6 +105,7 @@ function readKeepers(game: RecordReader, traps: Map<number, number>): Keeper[] {
             index,
             label: ownerLabel(index),
             gold: read('total_money_owned'),
+            offmapGold: read('offmap_money_owned'),
             creatures: read('num_active_creatrs'),
             rooms: read('total_rooms'),
             traps: traps.get(index) ?? 0,

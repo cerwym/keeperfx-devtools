@@ -65,9 +65,12 @@ const MANUFACTURE_DOMAIN: Readonly<Record<number, number>> = {
     9: NameDomain.Door,
 };
 
+/** "Struct.field" to the table it indexes, as read from the game source. */
+export type Tagged = ReadonlyMap<string, number>;
+
 /** The config table a field indexes, if it is such an index. */
 export function domainOf(structName: string, fieldName: string,
-    sibling: (name: string) => number | undefined): number | undefined {
+    sibling: (name: string) => number | undefined, tagged?: Tagged): number | undefined {
     const key = `${structName}.${fieldName}`;
     if (key === 'Thing.model') {
         return THING_MODEL_DOMAIN[sibling('class_id') ?? -1];
@@ -75,16 +78,16 @@ export function domainOf(structName: string, fieldName: string,
     if (key === 'Dungeon.manufacture_kind') {
         return MANUFACTURE_DOMAIN[sibling('manufacture_class') ?? -1];
     }
-    return TAGGED_FIELDS[key];
+    return tagged ? tagged.get(key) : TAGGED_FIELDS[key];
 }
 
-export function makeNameResolver(tables: NameTable[]): NameResolver {
+export function makeNameResolver(tables: NameTable[], tagged?: Tagged): NameResolver {
     const byDomain = new Map<number, string[]>();
     for (const table of tables) {
         byDomain.set(table.domain, table.names);
     }
     return (structName, fieldName, value, sibling) => {
-        const domain = domainOf(structName, fieldName, sibling);
+        const domain = domainOf(structName, fieldName, sibling, tagged);
         const names = domain === undefined ? undefined : byDomain.get(domain);
         const name = names?.[value];
         return name ? name : undefined;

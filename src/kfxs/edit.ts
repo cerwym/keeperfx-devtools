@@ -3,6 +3,7 @@ import { parseNames } from './chunks';
 import type { NameTable } from './chunks';
 import { CHUNK_HEADER_SIZE, ChunkFlag, crc32, hasMagic, parseContainer, unpackChunk } from './container';
 import { domainOf } from './names';
+import type { Tagged } from './names';
 import { RecordReader } from './record';
 import type { PathSeg } from './record';
 import { parseSchema, StoredType, TYPE_SIZE } from './schema';
@@ -107,7 +108,7 @@ function packChunk(id: string, flags: number, raw: Uint8Array): Uint8Array {
 }
 
 /** A copy of the file with the values changed. Untouched chunks are copied byte for byte. */
-export function applyEdits(file: Uint8Array, edits: Edit[]): { file?: Uint8Array; problem?: string } {
+export function applyEdits(file: Uint8Array, edits: Edit[], tagged?: Tagged): { file?: Uint8Array; problem?: string } {
     const check = editable(file);
     if (!check.ok) {
         return { problem: check.reason };
@@ -142,7 +143,7 @@ export function applyEdits(file: Uint8Array, edits: Edit[]): { file?: Uint8Array
         }
         const parent = edit.path.slice(0, -1);
         const domain = at.structName && at.fieldName
-            ? domainOf(at.structName, at.fieldName, name => reader.number([...parent, name]))
+            ? domainOf(at.structName, at.fieldName, name => reader.number([...parent, name]), tagged)
             : undefined;
         const table = names.find(candidate => candidate.domain === domain);
         if (table && !(Number(edit.value) >= 0 && Number(edit.value) < table.names.length)) {

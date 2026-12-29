@@ -5,6 +5,7 @@ import type { ConfigEntry, SpriteTable } from './chunks';
 import { parseLegacySave } from './legacy';
 import type { LegacyInfo } from './legacy';
 import { DOMAIN_LABELS, makeNameResolver } from './names';
+import type { Tagged } from './names';
 import { RecordReader } from './record';
 import { buildSummary } from './summary';
 import type { Summary } from './summary';
@@ -164,8 +165,10 @@ function schemaSummary(schema: Schema): SchemaStruct[] {
 export class SaveDocumentModel {
     readonly view: ViewModel;
     private readonly readers = new Map<string, RecordReader>();
+    /** The schema the file carries, when it could be read. */
+    schema?: Schema;
 
-    constructor(fileName: string, file: Uint8Array) {
+    constructor(fileName: string, file: Uint8Array, private readonly tagged?: Tagged) {
         this.view = {
             fileName,
             fileSize: file.length,
@@ -229,6 +232,7 @@ export class SaveDocumentModel {
         }
         if (schema) {
             view.schema = schemaSummary(schema);
+            this.schema = schema;
         }
 
         const namesData = data.get('NAMS');
@@ -236,7 +240,7 @@ export class SaveDocumentModel {
         if (namesData) {
             try {
                 const tables = parseNames(namesData);
-                resolver = makeNameResolver(tables);
+                resolver = makeNameResolver(tables, this.tagged);
                 view.names = tables.map(table => ({
                     domain: table.domain,
                     label: DOMAIN_LABELS[table.domain] ?? `Table ${table.domain}`,
@@ -289,7 +293,7 @@ export class SaveDocumentModel {
                 continue;
             }
             try {
-                const reader = new RecordReader(schema, bytes, struct, id === 'GAME' || id === 'ILVL' ? resolver : undefined);
+                const reader = new RecordReader(schema, bytes, struct, id === 'GAME' || id === 'ILVL' ? resolver : undefined, this.tagged);
                 if (id === 'META') {
                     view.meta = this.metaRows(reader);
                 } else {

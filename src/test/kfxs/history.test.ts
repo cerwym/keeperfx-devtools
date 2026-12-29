@@ -33,3 +33,12 @@ test('a change on disk is noticed, our own save is not', () => {
     assert.equal(history.changedOnDisk(save), true);
     assert.equal(history.dirty, false);
 });
+
+test('a restored backup is an unsaved change on top of the file on disk', () => {
+    const history = new EditHistory(save);
+    const other = new EditHistory(save);
+    other.apply(gold('10'));
+    history.restore(other.current());
+    assert.equal(history.dirty, true);
+    assert.equal(history.changedOnDisk(save), false);
+});

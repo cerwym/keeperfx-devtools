@@ -37,6 +37,7 @@ test('declarations are found in structs, typedefs and both sides of #if', () => 
     assert.deepEqual(lines('struct Coord3d', 'x.val'), [14]);
     assert.deepEqual(lines('Coord3d', 'x.val'), [14]);
     assert.deepEqual(lines('struct Thing', 'absent'), []);
+    assert.deepEqual(lines('struct Thing', 'union:valuable'), [4]);
 });
 
 test('a source line leads back to its save field', () => {

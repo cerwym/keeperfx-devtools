@@ -14,6 +14,7 @@ test('the fixture save is summarised', () => {
     const summary = new SaveDocumentModel('a.sav', fixture('save-heroes-journey.sav')).view.summary;
     assert.ok(summary);
     assert.equal(summary.level, 1);
+    assert.equal(typeof summary.keepers[0].offmapGold, 'number');
     assert.match(summary.campaign ?? '', /Heroes/);
     assert.ok(summary.keepers.some(keeper => keeper.label === 'Red' && keeper.gold === 6500));
     assert.ok(summary.creatures.length > 0);
